@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zuri Jewellery — Reseller App</title>
+  <style>
+    :root {
+      --primary: #7c2d3f;
+      --primary-dark: #5b1f2d;
+      --gold: #c9973e;
+      --bg: #f8f5f2;
+      --card: #ffffff;
+      --text: #222222;
+      --muted: #666666;
+      --border: #e6dfd7;
+      --success: #15803d;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 72px; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 20;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; }
+    header small { display: block; font-size: 11px; opacity: 0.85; color: #f6e2b3; }
+    .logout-btn {
+      background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.35);
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; cursor: pointer;
+    }
+
+    /* Container & Cards */
+    .container { max-width: 900px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+
+    /* Auth Box */
+    .auth-wrap { max-width: 400px; margin: 40px auto; padding: 0 16px; }
+    .brand-logo { text-align: center; margin-bottom: 20px; }
+    .brand-logo h2 { margin: 0; color: var(--primary); font-size: 26px; }
+    .brand-logo p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .auth-tabs button {
+      flex: 1; padding: 10px; border: 1px solid var(--border); background: #fff;
+      border-radius: 8px; font-weight: 600; cursor: pointer; color: var(--muted);
+    }
+    .auth-tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* Forms */
+    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; color: #444; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid #d5ccc2; border-radius: 8px;
+      font-size: 14px; background: #fff;
+    }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+    .btn {
+      display: inline-block; width: 100%; padding: 11px; border: none; border-radius: 8px;
+      font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 12px; text-align: center;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-gold { background: var(--gold); color: #fff; }
+    .btn-wa { background: #16a34a; color: #fff; }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 7px 10px; font-size: 12px; margin-top: 0; width: auto; }
+
+    /* Stats */
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+    .stat .val { font-size: 18px; font-weight: 700; color: var(--primary); }
+    .stat .lbl { font-size: 11px; color: var(--muted); }
+
+    /* Filter Bar */
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+    .filter-bar input { flex: 2; }
+    .filter-bar select { flex: 1; }
+
+    /* Product Grid */
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+    .prod-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .prod-img {
+      width: 100%; height: 150px; object-fit: cover; background: #efe9e1;
+      display: block;
+    }
+    .prod-body { padding: 10px; flex: 1; display: flex; flex-direction: column; }
+    .prod-cat { font-size: 10px; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+    .prod-title { font-size: 13px; font-weight: 600; margin: 3px 0; }
+    .prod-price { font-size: 15px; font-weight: 700; color: var(--primary); }
+    .prod-stock { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .prod-actions { display: flex; gap: 6px; margin-top: auto; }
+    .prod-actions button { flex: 1; padding: 7px 4px; font-size: 11px; margin-top: 0; border-radius: 6px; }
+
+    /* Order Card */
+    .order-card { border-left: 4px solid var(--gold); }
+    .order-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 99px; font-weight: 600;
+      background: #f1e8db; color: #7c2d3f;
+    }
+    .badge.Delivered { background: #dcfce7; color: #166534; }
+    .badge.Cancelled { background: #fee2e2; color: #991b1b; }
+    .badge.Dispatched { background: #dbeafe; color: #1e40af; }
+    .order-meta { font-size: 12px; color: #444; line-height: 1.5; }
+
+    /* Bottom Nav */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+      border-top: 1px solid var(--border); display: flex; z-index: 20;
+    }
+    nav.bottom-nav button {
+      flex: 1; border: none; background: transparent; padding: 11px 6px;
+      font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    nav.bottom-nav button.active { color: var(--primary); border-top: 3px solid var(--primary); }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal {
+      background: #fff; width: 100%; max-width: 420px; border-radius: 14px;
+      padding: 16px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 10px; color: var(--primary); font-size: 17px; }
+    .msg { font-size: 12px; color: var(--danger); margin-top: 8px; text-align: center; }
+    .ok-msg { color: var(--success); }
+    .profit-box {
+      background: #f0fdf4; border: 1px solid #bbf7d0; padding: 8px 10px;
+      border-radius: 8px; margin-top: 10px; font-size: 13px; color: #166534; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH SCREEN -->
+  <div id="authScreen" class="auth-wrap">
+    <div class="brand-logo">
+      <h2>✨ Zuri Jewellery</h2>
+      <p>Official Reseller Partner Portal</p>
+    </div>
+    <div class="card">
+      <div class="auth-tabs">
+        <button id="tabLogin" class="active" onclick="switchAuth('login')">Login</button>
+        <button id="tabSignup" onclick="switchAuth('signup')">New Reseller</button>
+      </div>
+      <div id="signupExtra" class="hidden">
+        <label>Aapka Naam</label>
+        <input id="regName" placeholder="e.g. Priya Patel" />
+        <label>WhatsApp / Mobile Number</label>
+        <input id="regPhone" type="tel" placeholder="10-digit mobile number" />
+      </div>
+      <label>Email Address</label>
+      <input id="authEmail" type="email" placeholder="example@gmail.com" />
+      <label>Password</label>
+      <input id="authPass" type="password" placeholder="Kam se kam 6 characters" />
+      <button id="authSubmitBtn" class="btn btn-primary" onclick="handleAuth()">Login Karein</button>
+      <div id="authMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden">
+    <header>
+      <div>
+        <h1>✨ Zuri Jewellery</h1>
+        <small id="userLabel">Reseller</small>
+      </div>
+      <button class="logout-btn" onclick="handleLogout()">Logout</button>
+    </header>
+
+    <div class="container">
+      <!-- CATALOGUE TAB -->
+      <section id="secCatalog">
+        <div class="filter-bar">
+          <input id="searchBox" placeholder="Design naam search karein..." oninput="renderProducts()" />
+          <select id="catFilter" onchange="renderProducts()">
+            <option value="">All</option>
+            <option value="Earrings">Earrings</option>
+            <option value="Necklace">Necklace</option>
+            <option value="Bangles">Bangles</option>
+            <option value="Rings">Rings</option>
+            <option value="Bridal Set">Bridal Set</option>
+            <option value="Anti-Tarnish">Anti-Tarnish</option>
+          </select>
+        </div>
+        <div id="productGrid" class="grid"></div>
+      </section>
+
+      <!-- ORDERS TAB -->
+      <section id="secOrders" class="hidden">
+        <div class="stats" id="orderStats"></div>
+        <div id="ordersList"></div>
+      </section>
+
+      <!-- ADMIN TAB -->
+      <section id="secAdmin" class="hidden">
+        <div class="card">
+          <h3 style="margin:0 0 8px;color:var(--primary);">+ Naya Jewellery Item Add Karein</h3>
+          <label>Product Name</label>
+          <input id="pName" placeholder="e.g. Kundan Bridal Choker Set" />
+          <label>Category</label>
+          <select id="pCat">
+            <option value="Earrings">Earrings</option>
+            <option value="Necklace">Necklace</option>
+            <option value="Bangles">Bangles</option>
+            <option value="Rings">Rings</option>
+            <option value="Bridal Set">Bridal Set</option>
+            <option value="Anti-Tarnish">Anti-Tarnish</option>
+          </select>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;">
+              <label>Wholesale Rate (₹)</label>
+              <input id="pPrice" type="number" placeholder="250" />
+            </div>
+            <div style="flex:1;">
+              <label>Stock Qty</label>
+              <input id="pStock" type="number" placeholder="20" />
+            </div>
+          </div>
+          <label>Image URL (Direct photo link)</label>
+          <input id="pImg" placeholder="https://..." />
+          <label>Short Description</label>
+          <textarea id="pDesc" rows="2" placeholder="Anti-tarnish gold polish, free box..."></textarea>
+          <button class="btn btn-gold" onclick="addProduct()">Save Product</button>
+          <div id="adminMsg" class="msg"></div>
+        </div>
+        <div id="adminOrdersHint" class="card" style="font-size:12px;color:#555;">
+          Sabhi resellers ke orders dekhne aur status update karne ke liye neeche <b>Orders</b> tab kholein.
+        </div>
+      </section>
+    </div>
+
+    <!-- BOTTOM NAV -->
+    <nav class="bottom-nav">
+      <button id="navCatalog" class="active" onclick="showTab('catalog')">Catalogue</button>
+      <button id="navOrders" onclick="showTab('orders')">Orders</button>
+      <button id="navAdmin" class="hidden" onclick="showTab('admin')">+ Admin</button>
+    </nav>
+  </div>
+
+  <!-- ORDER / SHARE MODAL -->
+  <div id="orderModal" class="modal-bg hidden">
+    <div class="modal">
+      <h3 id="modalTitle">Place Order</h3>
+      <div id="modalProdInfo" style="font-size:13px;color:#555;margin-bottom:8px;"></div>
+      <label>Quantity</label>
+      <input id="ordQty" type="number" min="1" value="1" oninput="calcProfit()" />
+      <label>Aapka Selling Price per piece (₹)</label>
+      <input id="ordSell" type="number" oninput="calcProfit()" />
+      <div id="profitBox" class="profit-box">Aapka Margin (Profit): ₹0</div>
+
+      <div id="orderFields">
+        <label>Customer Name</label>
+        <input id="ordCustName" placeholder="Customer ka naam" />
+        <label>Customer Mobile</label>
+        <input id="ordCustPhone" type="tel" placeholder="10-digit number" />
+        <label>Delivery Address + Pincode</label>
+        <textarea id="ordAddr" rows="2" placeholder="House no, Area, City, Pincode"></textarea>
+      </div>
+
+      <button id="btnPlaceOrder" class="btn btn-primary" onclick="submitOrder()">Confirm Order</button>
+      <button class="btn btn-wa" onclick="shareOnWhatsApp()">WhatsApp par Share Karein</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <div id="ordMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc,
+      setDoc, getDoc, query, orderBy, where, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDEyIc_E9PS1N_rszJtmI44s0Bixhos9hA",
+      authDomain: "zuri-jwellery.firebaseapp.com",
+      projectId: "zuri-jwellery",
+      storageBucket: "zuri-jwellery.firebasestorage.app",
+      messagingSenderId: "340644771960",
+      appId: "1:340644771960:web:fb200e22f3e49f3163158d",
+      measurementId: "G-277S07J31Z"
+    };
+
+    const ADMIN_EMAIL = "sanjaybalwani87@gmail.com";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let authMode = "login";
+    let currentUser = null;
+    let userProfile = null;
+    let isAdmin = false;
+    let products = [];
+    let selectedProduct = null;
+
+    // Auth UI
+    window.switchAuth = (mode) => {
+      authMode = mode;
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
+      document.getElementById("signupExtra").classList.toggle("hidden", mode === "login");
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Login Karein" : "Account Banayein";
+      document.getElementById("authMsg").textContent = "";
+    };
+
+    window.handleAuth = async () => {
+      const email = document.getElementById("authEmail").value.trim().toLowerCase();
+      const pass = document.getElementById("authPass").value;
+      const msg = document.getElementById("authMsg");
+      msg.textContent = "";
+      try {
+        if (authMode === "login") {
+          await signInWithEmailAndPassword(auth, email, pass);
+        } else {
+          const name = document.getElementById("regName").value.trim();
+          const phone = document.getElementById("regPhone").value.trim();
+          if (!name || !phone) { msg.textContent = "Naam aur mobile number zaroori hai."; return; }
+          const cred = await createUserWithEmailAndPassword(auth, email, pass);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            name, phone, email, role: email === ADMIN_EMAIL.toLowerCase() ? "admin" : "reseller",
+            createdAt: serverTimestamp()
+          });
+        }
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    window.handleLogout = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        document.getElementById("authScreen").classList.remove("hidden");
+        document.getElementById("appScreen").classList.add("hidden");
+        return;
+      }
+      isAdmin = (user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const uSnap = await getDoc(doc(db, "users", user.uid));
+      userProfile = uSnap.exists() ? uSnap.data() : { name: user.email.split("@")[0], phone: "", email: user.email };
+
+      document.getElementById("userLabel").textContent = isAdmin
+        ? `Admin • ${userProfile.name}`
+        : `Reseller • ${userProfile.name}`;
+      document.getElementById("navAdmin").classList.toggle("hidden", !isAdmin);
+
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+
+      await loadProducts();
+      await loadOrders();
+    });
+
+    // Tabs
+    window.showTab = (tab) => {
+      document.getElementById("secCatalog").classList.toggle("hidden", tab !== "catalog");
+      document.getElementById("secOrders").classList.toggle("hidden", tab !== "orders");
+      document.getElementById("secAdmin").classList.toggle("hidden", tab !== "admin");
+      document.getElementById("navCatalog").classList.toggle("active", tab === "catalog");
+      document.getElementById("navOrders").classList.toggle("active", tab === "orders");
+      document.getElementById("navAdmin").classList.toggle("active", tab === "admin");
+      if (tab === "orders") loadOrders();
+    };
+
+    // Products
+    async function loadProducts() {
+      const q = query(collection(db, "products"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderProducts();
+    }
+
+    window.renderProducts = () => {
+      const s = document.getElementById("searchBox").value.trim().toLowerCase();
+      const cat = document.getElementById("catFilter").value;
+      const list = products.filter(p => {
+        const matchText = (p.name || "").toLowerCase().includes(s) || (p.desc || "").toLowerCase().includes(s);
+        const matchCat = !cat || p.category === cat;
+        return matchText && matchCat;
+      });
+      const grid = document.getElementById("productGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:#666;">Abhi koi product nahi mila.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(p => `
+        <div class="prod-card">
+          <img class="prod-img" src="${p.img || 'https://via.placeholder.com/300x200?text=Zuri+Jewellery'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/300x200?text=Zuri+Jewellery'" />
+          <div class="prod-body">
+            <div class="prod-cat">${p.category || "Jewellery"}</div>
+            <div class="prod-title">${p.name}</div>
+            <div class="prod-price">₹${p.price}</div>
+            <div class="prod-stock">Stock: ${p.stock ?? 0} pcs</div>
+            <div class="prod-actions">
+              <button class="btn btn-primary" onclick="openOrderModal('${p.id}')">Order / Share</button>
+              ${isAdmin ? `<button class="btn btn-danger" onclick="deleteProduct('${p.id}')">Del</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.addProduct = async () => {
+      const name = document.getElementById("pName").value.trim();
+      const category = document.getElementById("pCat").value;
+      const price = Number(document.getElementById("pPrice").value);
+      const stock = Number(document.getElementById("pStock").value);
+      const img = document.getElementById("pImg").value.trim();
+      const desc = document.getElementById("pDesc").value.trim();
+      const msg = document.getElementById("adminMsg");
+      if (!name || !price) { msg.className = "msg"; msg.textContent = "Product name aur rate daalein."; return; }
+      try {
+        await addDoc(collection(db, "products"), {
+          name, category, price, stock: stock || 0, img, desc, createdAt: serverTimestamp()
+        });
+        ["pName","pPrice","pStock","pImg","pDesc"].forEach(id => document.getElementById(id).value = "");
+        msg.className = "msg ok-msg";
+        msg.textContent = "Product save ho gaya!";
+        await loadProducts();
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    window.deleteProduct = async (id) => {
+      if (!confirm("Ye product delete karna hai?")) return;
+      await deleteDoc(doc(db, "products", id));
+      await loadProducts();
+    };
+
+    // Order Modal
+    window.openOrderModal = (id) => {
+      selectedProduct = products.find(p => p.id === id);
+      if (!selectedProduct) return;
+      document.getElementById("modalTitle").textContent = selectedProduct.name;
+      document.getElementById("modalProdInfo").textContent = `Wholesale Rate: ₹${selectedProduct.price} | Available Stock: ${selectedProduct.stock ?? 0} pcs`;
+      document.getElementById("ordQty").value = 1;
+      document.getElementById("ordSell").value = Number(selectedProduct.price) + 100;
+      document.getElementById("ordMsg").textContent = "";
+      calcProfit();
+      document.getElementById("orderModal").classList.remove("hidden");
+    };
+    window.closeModal = () => document.getElementById("orderModal").classList.add("hidden");
+
+    window.calcProfit = () => {
+      if (!selectedProduct) return;
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sell = Number(document.getElementById("ordSell").value) || 0;
+      const cost = Number(selectedProduct.price) * qty;
+      const margin = (sell * qty) - cost;
+      document.getElementById("profitBox").textContent = `Total Bill: ₹${sell * qty} | Aapka Profit: ₹${margin}`;
+    };
+
+    window.shareOnWhatsApp = () => {
+      if (!selectedProduct) return;
+      const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
+      const text = `✨ *Zuri Jewellery Collection* ✨\n\n*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}${selectedProduct.img ? "Photo: " + selectedProduct.img + "\n" : ""}\nOrder karne ke liye reply karein!`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    };
+
+    window.submitOrder = async () => {
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sellPrice = Number(document.getElementById("ordSell").value) || 0;
+      const custName = document.getElementById("ordCustName").value.trim();
+      const custPhone = document.getElementById("ordCustPhone").value.trim();
+      const address = document.getElementById("ordAddr").value.trim();
+      const msg = document.getElementById("ordMsg");
+
+      if (!custName || !custPhone || !address) {
+        msg.textContent = "Customer naam, mobile aur address bharna zaroori hai.";
+        return;
+      }
+      if (sellPrice < selectedProduct.price) {
+        msg.textContent = `Selling price ₹${selectedProduct.price} se kam nahi ho sakta.`;
+        return;
+      }
+      const totalWholesale = Number(selectedProduct.price) * qty;
+      const totalSell = sellPrice * qty;
+      const margin = totalSell - totalWholesale;
+
+      try {
+        await addDoc(collection(db, "orders"), {
+          productId: selectedProduct.id,
+          productName: selectedProduct.name,
+          wholesaleRate: Number(selectedProduct.price),
+          sellPrice,
+          qty,
+          totalWholesale,
+          totalSell,
+          margin,
+          custName,
+          custPhone,
+          address,
+          resellerId: currentUser.uid,
+          resellerName: userProfile.name,
+          resellerPhone: userProfile.phone || "",
+          resellerEmail: currentUser.email,
+          status: "Pending",
+          createdAt: serverTimestamp()
+        });
+        ["ordCustName","ordCustPhone","ordAddr"].forEach(id => document.getElementById(id).value = "");
+        closeModal();
+        showTab("orders");
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    // Orders
+    async function loadOrders() {
+      const q = isAdmin
+        ? query(collection(db, "orders"), orderBy("createdAt", "desc"))
+        : query(collection(db, "orders"), where("resellerId", "==", currentUser.uid));
+      const snap = await getDocs(q);
+      let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!isAdmin) {
+        list.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      }
+
+      const totalOrders = list.length;
+      const activeList = list.filter(o => o.status !== "Cancelled");
+      const totalAmt = activeList.reduce((s,o) => s + (isAdmin ? (o.totalWholesale || 0) : (o.totalSell || 0)), 0);
+      const totalMargin = activeList.reduce((s,o) => s + (o.margin || 0), 0);
+
+      document.getElementById("orderStats").innerHTML = `
+        <div class="stat"><div class="val">${totalOrders}</div><div class="lbl">Orders</div></div>
+        <div class="stat"><div class="val">₹${totalAmt}</div><div class="lbl">${isAdmin ? "Wholesale" : "Total Sale"}</div></div>
+        <div class="stat"><div class="val">₹${totalMargin}</div><div class="lbl">${isAdmin ? "Reseller Profit" : "Aapka Profit"}</div></div>
+      `;
+
+      const container = document.getElementById("ordersList");
+      if (!list.length) {
+        container.innerHTML = `<div class="card" style="text-align:center;color:#666;">Abhi koi order nahi hai.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(o => `
+        <div class="card order-card">
+          <div class="order-top">
+            <strong>${o.productName} × ${o.qty}</strong>
+            <span class="badge ${o.status}">${o.status}</span>
+          </div>
+          <div class="order-meta">
+            <b>Customer:</b> ${o.custName} (${o.custPhone})<br/>
+            <b>Address:</b> ${o.address}<br/>
+            <b>Wholesale:</b> ₹${o.totalWholesale} | <b>Customer Price:</b> ₹${o.totalSell} | <b>Margin:</b> ₹${o.margin}<br/>
+            ${isAdmin ? `<b>Reseller:</b> ${o.resellerName} (${o.resellerPhone || o.resellerEmail})` : ""}
+          </div>
+          ${isAdmin ? `
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+              <select style="flex:1;" onchange="updateStatus('${o.id}', this.value)">
+                ${["Pending","Packed","Dispatched","Delivered","Cancelled"].map(st =>
+                  `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                ).join("")}
+              </select>
+            </div>
+          ` : ""}
+        </div>
+      `).join("");
+    }
+
+    window.updateStatus = async (id, status) => {
+      await updateDoc(doc(db, "orders", id), { status });
+      await loadOrders();
+    };
+  </script>
+</body>
+</html>
