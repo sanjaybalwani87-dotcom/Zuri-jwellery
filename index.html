@@ -72,6 +72,26 @@
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-sm { padding: 7px 10px; font-size: 12px; margin-top: 0; width: auto; }
 
+    /* Photo Picker */
+    .photo-btns { display: flex; gap: 8px; margin-top: 4px; }
+    .photo-btns button {
+      flex: 1; padding: 10px 8px; border: 1px dashed var(--primary); background: #fdf8f4;
+      color: var(--primary); border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .photo-preview-wrap {
+      margin-top: 8px; position: relative; border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; background: #efe9e1;
+    }
+    .photo-preview-wrap img {
+      width: 100%; max-height: 200px; object-fit: cover; display: block;
+    }
+    .photo-remove-btn {
+      position: absolute; top: 8px; right: 8px; background: rgba(185,28,28,0.9);
+      color: #fff; border: none; border-radius: 6px; padding: 5px 10px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .photo-status { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
     /* Stats */
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
     .stat { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
@@ -230,8 +250,23 @@
               <input id="pStock" type="number" placeholder="20" />
             </div>
           </div>
-          <label>Image URL (Direct photo link)</label>
-          <input id="pImg" placeholder="https://..." />
+
+          <label>Product Photo (Camera ya Gallery se)</label>
+          <input id="pFileCam" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event)" />
+          <input id="pFileGal" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event)" />
+          <div class="photo-btns">
+            <button type="button" onclick="document.getElementById('pFileCam').click()">📷 Camera se Photo</button>
+            <button type="button" onclick="document.getElementById('pFileGal').click()">🖼️ Gallery se Chunein</button>
+          </div>
+          <div id="photoStatus" class="photo-status"></div>
+          <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+            <img id="photoPreview" alt="Product Preview" />
+            <button type="button" class="photo-remove-btn" onclick="clearSelectedPhoto()">✕ Remove</button>
+          </div>
+
+          <label>Ya Image URL dalein (Optional)</label>
+          <input id="pImg" placeholder="https://..." oninput="previewFromUrl()" />
+
           <label>Short Description</label>
           <textarea id="pDesc" rows="2" placeholder="Anti-tarnish gold polish, free box..."></textarea>
           <button class="btn btn-gold" onclick="addProduct()">Save Product</button>
@@ -312,6 +347,80 @@
     let isAdmin = false;
     let products = [];
     let selectedProduct = null;
+    let uploadedImgData = "";
+
+    // Photo Upload & Auto-Compress
+    window.handlePhotoPick = (event) => {
+      const file = event.target.files && event.target.files[0];
+      const status = document.getElementById("photoStatus");
+      if (!file) return;
+
+      status.textContent = "Photo ready ho rahi hai...";
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSize = 700;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSize || h > maxSize) {
+            if (w >= h) {
+              h = Math.round((h * maxSize) / w);
+              w = maxSize;
+            } else {
+              w = Math.round((w * maxSize) / h);
+              h = maxSize;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let quality = 0.72;
+          let dataUrl = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrl.length > 700000 && quality > 0.3) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+
+          uploadedImgData = dataUrl;
+          document.getElementById("pImg").value = "";
+          document.getElementById("photoPreview").src = dataUrl;
+          document.getElementById("photoPreviewWrap").classList.remove("hidden");
+          const kb = Math.round((dataUrl.length * 0.75) / 1024);
+          status.textContent = `Photo selected (~${kb} KB). Save Product par tap karein.`;
+        };
+        img.onerror = () => {
+          status.textContent = "Photo load nahi ho saki. Doosri photo chunein.";
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.previewFromUrl = () => {
+      const url = document.getElementById("pImg").value.trim();
+      if (url && !uploadedImgData) {
+        document.getElementById("photoPreview").src = url;
+        document.getElementById("photoPreviewWrap").classList.remove("hidden");
+        document.getElementById("photoStatus").textContent = "Image URL preview.";
+      } else if (!url && !uploadedImgData) {
+        document.getElementById("photoPreviewWrap").classList.add("hidden");
+        document.getElementById("photoStatus").textContent = "";
+      }
+    };
+
+    window.clearSelectedPhoto = () => {
+      uploadedImgData = "";
+      document.getElementById("pFileCam").value = "";
+      document.getElementById("pFileGal").value = "";
+      document.getElementById("pImg").value = "";
+      document.getElementById("photoPreviewWrap").classList.add("hidden");
+      document.getElementById("photoPreview").src = "";
+      document.getElementById("photoStatus").textContent = "";
+    };
 
     // Auth UI
     window.switchAuth = (mode) => {
@@ -425,15 +534,19 @@
       const category = document.getElementById("pCat").value;
       const price = Number(document.getElementById("pPrice").value);
       const stock = Number(document.getElementById("pStock").value);
-      const img = document.getElementById("pImg").value.trim();
+      const urlImg = document.getElementById("pImg").value.trim();
+      const img = uploadedImgData || urlImg;
       const desc = document.getElementById("pDesc").value.trim();
       const msg = document.getElementById("adminMsg");
       if (!name || !price) { msg.className = "msg"; msg.textContent = "Product name aur rate daalein."; return; }
+      msg.className = "msg";
+      msg.textContent = "Saving...";
       try {
         await addDoc(collection(db, "products"), {
           name, category, price, stock: stock || 0, img, desc, createdAt: serverTimestamp()
         });
         ["pName","pPrice","pStock","pImg","pDesc"].forEach(id => document.getElementById(id).value = "");
+        clearSelectedPhoto();
         msg.className = "msg ok-msg";
         msg.textContent = "Product save ho gaya!";
         await loadProducts();
@@ -475,7 +588,10 @@
     window.shareOnWhatsApp = () => {
       if (!selectedProduct) return;
       const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
-      const text = `✨ *Zuri Jewellery Collection* ✨\n\n*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}${selectedProduct.img ? "Photo: " + selectedProduct.img + "\n" : ""}\nOrder karne ke liye reply karein!`;
+      const photoLine = selectedProduct.img && selectedProduct.img.startsWith("http")
+        ? "Photo: " + selectedProduct.img + "\n"
+        : "";
+      const text = `✨ *Zuri Jewellery Collection* ✨\n\n*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}${photoLine}\nOrder karne ke liye reply karein!`;
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     };
 
