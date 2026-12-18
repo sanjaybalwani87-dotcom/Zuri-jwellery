@@ -235,4 +235,489 @@
           <select id="pCat">
             <option value="Earrings">Earrings</option>
             <option value="Necklace">Necklace</option>
-            <option value="Bangles">Bangles</
+            <option value="Bangles">Bangles</option>
+            <option value="Rings">Rings</option>
+            <option value="Bridal Set">Bridal Set</option>
+            <option value="Anti-Tarnish">Anti-Tarnish</option>
+          </select>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;">
+              <label>Wholesale Rate (₹)</label>
+              <input id="pPrice" type="number" placeholder="250" />
+            </div>
+            <div style="flex:1;">
+              <label>Stock Qty</label>
+              <input id="pStock" type="number" placeholder="20" />
+            </div>
+          </div>
+
+          <label>Product Photo (Camera ya Gallery se)</label>
+          <input id="pFileCam" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event)" />
+          <input id="pFileGal" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event)" />
+          <div class="photo-btns">
+            <button type="button" onclick="document.getElementById('pFileCam').click()">📷 Camera se Photo</button>
+            <button type="button" onclick="document.getElementById('pFileGal').click()">🖼️ Gallery se Chunein</button>
+          </div>
+          <div id="photoStatus" class="photo-status"></div>
+          <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+            <img id="photoPreview" alt="Product Preview" />
+            <button type="button" class="photo-remove-btn" onclick="clearSelectedPhoto()">✕ Remove</button>
+          </div>
+
+          <label>Ya Image URL dalein (Optional)</label>
+          <input id="pImg" placeholder="https://..." oninput="previewFromUrl()" />
+
+          <label>Short Description</label>
+          <textarea id="pDesc" rows="2" placeholder="Anti-tarnish gold polish, free box..."></textarea>
+          <button class="btn btn-gold" onclick="addProduct()">Save Product</button>
+          <div id="adminMsg" class="msg"></div>
+        </div>
+        <div id="adminOrdersHint" class="card" style="font-size:12px;color:#555;">
+          Sabhi resellers ke orders dekhne aur status update karne ke liye neeche <b>Orders</b> tab kholein.
+        </div>
+      </section>
+    </div>
+
+    <!-- BOTTOM NAV -->
+    <nav class="bottom-nav">
+      <button id="navCatalog" class="active" onclick="showTab('catalog')">Catalogue</button>
+      <button id="navOrders" onclick="showTab('orders')">Orders</button>
+      <button id="navAdmin" class="hidden" onclick="showTab('admin')">+ Admin</button>
+    </nav>
+  </div>
+
+  <!-- ORDER / SHARE MODAL -->
+  <div id="orderModal" class="modal-bg hidden">
+    <div class="modal">
+      <h3 id="modalTitle">Place Order</h3>
+      <div id="modalProdInfo" style="font-size:13px;color:#555;margin-bottom:8px;"></div>
+      <label>Quantity</label>
+      <input id="ordQty" type="number" min="1" value="1" oninput="calcProfit()" />
+      <label>Aapka Selling Price per piece (₹)</label>
+      <input id="ordSell" type="number" oninput="calcProfit()" />
+      <div id="profitBox" class="profit-box">Aapka Margin (Profit): ₹0</div>
+
+      <div id="orderFields">
+        <label>Customer Name</label>
+        <input id="ordCustName" placeholder="Customer ka naam" />
+        <label>Customer Mobile</label>
+        <input id="ordCustPhone" type="tel" placeholder="10-digit number" />
+        <label>Delivery Address + Pincode</label>
+        <textarea id="ordAddr" rows="2" placeholder="House no, Area, City, Pincode"></textarea>
+      </div>
+
+      <button id="btnPlaceOrder" class="btn btn-primary" onclick="submitOrder()">Confirm Order</button>
+      <button class="btn btn-wa" onclick="shareOnWhatsApp()">WhatsApp par Share Karein</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <div id="ordMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc,
+      setDoc, getDoc, query, orderBy, where, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDEyIc_E9PS1N_rszJtmI44s0Bixhos9hA",
+      authDomain: "zuri-jwellery.firebaseapp.com",
+      projectId: "zuri-jwellery",
+      storageBucket: "zuri-jwellery.firebasestorage.app",
+      messagingSenderId: "340644771960",
+      appId: "1:340644771960:web:fb200e22f3e49f3163158d",
+      measurementId: "G-277S07J31Z"
+    };
+
+    const ADMIN_EMAIL = "sanjaybalwani87@gmail.com";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let authMode = "login";
+    let currentUser = null;
+    let userProfile = null;
+    let isAdmin = false;
+    let products = [];
+    let selectedProduct = null;
+    let uploadedImgData = "";
+
+    // Photo Upload & Auto-Compress
+    window.handlePhotoPick = (event) => {
+      const file = event.target.files && event.target.files[0];
+      const status = document.getElementById("photoStatus");
+      if (!file) return;
+
+      status.textContent = "Photo ready ho rahi hai...";
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSize = 700;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSize || h > maxSize) {
+            if (w >= h) {
+              h = Math.round((h * maxSize) / w);
+              w = maxSize;
+            } else {
+              w = Math.round((w * maxSize) / h);
+              h = maxSize;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let quality = 0.72;
+          let dataUrl = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrl.length > 700000 && quality > 0.3) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+
+          uploadedImgData = dataUrl;
+          document.getElementById("pImg").value = "";
+          document.getElementById("photoPreview").src = dataUrl;
+          document.getElementById("photoPreviewWrap").classList.remove("hidden");
+          const kb = Math.round((dataUrl.length * 0.75) / 1024);
+          status.textContent = `Photo selected (~${kb} KB). Save Product par tap karein.`;
+        };
+        img.onerror = () => {
+          status.textContent = "Photo load nahi ho saki. Doosri photo chunein.";
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.previewFromUrl = () => {
+      const url = document.getElementById("pImg").value.trim();
+      if (url && !uploadedImgData) {
+        document.getElementById("photoPreview").src = url;
+        document.getElementById("photoPreviewWrap").classList.remove("hidden");
+        document.getElementById("photoStatus").textContent = "Image URL preview.";
+      } else if (!url && !uploadedImgData) {
+        document.getElementById("photoPreviewWrap").classList.add("hidden");
+        document.getElementById("photoStatus").textContent = "";
+      }
+    };
+
+    window.clearSelectedPhoto = () => {
+      uploadedImgData = "";
+      document.getElementById("pFileCam").value = "";
+      document.getElementById("pFileGal").value = "";
+      document.getElementById("pImg").value = "";
+      document.getElementById("photoPreviewWrap").classList.add("hidden");
+      document.getElementById("photoPreview").src = "";
+      document.getElementById("photoStatus").textContent = "";
+    };
+
+    // Auth UI
+    window.switchAuth = (mode) => {
+      authMode = mode;
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
+      document.getElementById("signupExtra").classList.toggle("hidden", mode === "login");
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Login Karein" : "Account Banayein";
+      document.getElementById("authMsg").textContent = "";
+    };
+
+    window.handleAuth = async () => {
+      const email = document.getElementById("authEmail").value.trim().toLowerCase();
+      const pass = document.getElementById("authPass").value;
+      const msg = document.getElementById("authMsg");
+      msg.textContent = "";
+      try {
+        if (authMode === "login") {
+          await signInWithEmailAndPassword(auth, email, pass);
+        } else {
+          const name = document.getElementById("regName").value.trim();
+          const phone = document.getElementById("regPhone").value.trim();
+          if (!name || !phone) { msg.textContent = "Naam aur mobile number zaroori hai."; return; }
+          const cred = await createUserWithEmailAndPassword(auth, email, pass);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            name, phone, email, role: email === ADMIN_EMAIL.toLowerCase() ? "admin" : "reseller",
+            createdAt: serverTimestamp()
+          });
+        }
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    window.handleLogout = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        document.getElementById("authScreen").classList.remove("hidden");
+        document.getElementById("appScreen").classList.add("hidden");
+        return;
+      }
+      isAdmin = (user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const uSnap = await getDoc(doc(db, "users", user.uid));
+      userProfile = uSnap.exists() ? uSnap.data() : { name: user.email.split("@")[0], phone: "", email: user.email };
+
+      document.getElementById("userLabel").textContent = isAdmin
+        ? `Admin • ${userProfile.name}`
+        : `Reseller • ${userProfile.name}`;
+      document.getElementById("navAdmin").classList.toggle("hidden", !isAdmin);
+
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+
+      await loadProducts();
+      await loadOrders();
+    });
+
+    // Tabs
+    window.showTab = (tab) => {
+      document.getElementById("secCatalog").classList.toggle("hidden", tab !== "catalog");
+      document.getElementById("secOrders").classList.toggle("hidden", tab !== "orders");
+      document.getElementById("secAdmin").classList.toggle("hidden", tab !== "admin");
+      document.getElementById("navCatalog").classList.toggle("active", tab === "catalog");
+      document.getElementById("navOrders").classList.toggle("active", tab === "orders");
+      document.getElementById("navAdmin").classList.toggle("active", tab === "admin");
+      if (tab === "orders") loadOrders();
+    };
+
+    // Products
+    async function loadProducts() {
+      const q = query(collection(db, "products"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderProducts();
+    }
+
+    window.renderProducts = () => {
+      const s = document.getElementById("searchBox").value.trim().toLowerCase();
+      const cat = document.getElementById("catFilter").value;
+      const list = products.filter(p => {
+        const matchText = (p.name || "").toLowerCase().includes(s) || (p.desc || "").toLowerCase().includes(s);
+        const matchCat = !cat || p.category === cat;
+        return matchText && matchCat;
+      });
+      const grid = document.getElementById("productGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:#666;">Abhi koi product nahi mila.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(p => `
+        <div class="prod-card">
+          <img class="prod-img" src="${p.img || 'https://via.placeholder.com/300x200?text=Zuri+Jewellery'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/300x200?text=Zuri+Jewellery'" />
+          <div class="prod-body">
+            <div class="prod-cat">${p.category || "Jewellery"}</div>
+            <div class="prod-title">${p.name}</div>
+            <div class="prod-price">₹${p.price}</div>
+            <div class="prod-stock">Stock: ${p.stock ?? 0} pcs</div>
+            <div class="prod-actions">
+              <button class="btn btn-primary" onclick="openOrderModal('${p.id}')">Order / Share</button>
+              ${isAdmin ? `<button class="btn btn-danger" onclick="deleteProduct('${p.id}')">Del</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.addProduct = async () => {
+      const name = document.getElementById("pName").value.trim();
+      const category = document.getElementById("pCat").value;
+      const price = Number(document.getElementById("pPrice").value);
+      const stock = Number(document.getElementById("pStock").value);
+      const urlImg = document.getElementById("pImg").value.trim();
+      const img = uploadedImgData || urlImg;
+      const desc = document.getElementById("pDesc").value.trim();
+      const msg = document.getElementById("adminMsg");
+      if (!name || !price) { msg.className = "msg"; msg.textContent = "Product name aur rate daalein."; return; }
+      msg.className = "msg";
+      msg.textContent = "Saving...";
+      try {
+        await addDoc(collection(db, "products"), {
+          name, category, price, stock: stock || 0, img, desc, createdAt: serverTimestamp()
+        });
+        ["pName","pPrice","pStock","pImg","pDesc"].forEach(id => document.getElementById(id).value = "");
+        clearSelectedPhoto();
+        msg.className = "msg ok-msg";
+        msg.textContent = "Product save ho gaya!";
+        await loadProducts();
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    window.deleteProduct = async (id) => {
+      if (!confirm("Ye product delete karna hai?")) return;
+      await deleteDoc(doc(db, "products", id));
+      await loadProducts();
+    };
+
+    // Order Modal
+    window.openOrderModal = (id) => {
+      selectedProduct = products.find(p => p.id === id);
+      if (!selectedProduct) return;
+      document.getElementById("modalTitle").textContent = selectedProduct.name;
+      document.getElementById("modalProdInfo").textContent = `Wholesale Rate: ₹${selectedProduct.price} | Available Stock: ${selectedProduct.stock ?? 0} pcs`;
+      document.getElementById("ordQty").value = 1;
+      document.getElementById("ordSell").value = Number(selectedProduct.price) + 100;
+      document.getElementById("ordMsg").textContent = "";
+      calcProfit();
+      document.getElementById("orderModal").classList.remove("hidden");
+    };
+    window.closeModal = () => document.getElementById("orderModal").classList.add("hidden");
+
+    window.calcProfit = () => {
+      if (!selectedProduct) return;
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sell = Number(document.getElementById("ordSell").value) || 0;
+      const cost = Number(selectedProduct.price) * qty;
+      const margin = (sell * qty) - cost;
+      document.getElementById("profitBox").textContent = `Total Bill: ₹${sell * qty} | Aapka Profit: ₹${margin}`;
+    };
+
+    window.shareOnWhatsApp = async () => {
+      if (!selectedProduct) return;
+      const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
+      const text = `*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
+
+      // Photo + text dono ek saath share karne ki koshish
+      try {
+        if (selectedProduct.img && navigator.share) {
+          const res = await fetch(selectedProduct.img);
+          const blob = await res.blob();
+          const fileName = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+          const file = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], text: text });
+            return;
+          }
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+
+      // Fallback: agar device/WebView direct file share support na kare
+      const photoLine = selectedProduct.img && selectedProduct.img.startsWith("http")
+        ? "\nPhoto: " + selectedProduct.img
+        : "";
+      window.open(`https://wa.me/?text=${encodeURIComponent(text + photoLine)}`, "_blank");
+    };
+
+    window.submitOrder = async () => {
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sellPrice = Number(document.getElementById("ordSell").value) || 0;
+      const custName = document.getElementById("ordCustName").value.trim();
+      const custPhone = document.getElementById("ordCustPhone").value.trim();
+      const address = document.getElementById("ordAddr").value.trim();
+      const msg = document.getElementById("ordMsg");
+
+      if (!custName || !custPhone || !address) {
+        msg.textContent = "Customer naam, mobile aur address bharna zaroori hai.";
+        return;
+      }
+      if (sellPrice < selectedProduct.price) {
+        msg.textContent = `Selling price ₹${selectedProduct.price} se kam nahi ho sakta.`;
+        return;
+      }
+      const totalWholesale = Number(selectedProduct.price) * qty;
+      const totalSell = sellPrice * qty;
+      const margin = totalSell - totalWholesale;
+
+      try {
+        await addDoc(collection(db, "orders"), {
+          productId: selectedProduct.id,
+          productName: selectedProduct.name,
+          wholesaleRate: Number(selectedProduct.price),
+          sellPrice,
+          qty,
+          totalWholesale,
+          totalSell,
+          margin,
+          custName,
+          custPhone,
+          address,
+          resellerId: currentUser.uid,
+          resellerName: userProfile.name,
+          resellerPhone: userProfile.phone || "",
+          resellerEmail: currentUser.email,
+          status: "Pending",
+          createdAt: serverTimestamp()
+        });
+        ["ordCustName","ordCustPhone","ordAddr"].forEach(id => document.getElementById(id).value = "");
+        closeModal();
+        showTab("orders");
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    // Orders
+    async function loadOrders() {
+      const q = isAdmin
+        ? query(collection(db, "orders"), orderBy("createdAt", "desc"))
+        : query(collection(db, "orders"), where("resellerId", "==", currentUser.uid));
+      const snap = await getDocs(q);
+      let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!isAdmin) {
+        list.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      }
+
+      const totalOrders = list.length;
+      const activeList = list.filter(o => o.status !== "Cancelled");
+      const totalAmt = activeList.reduce((s,o) => s + (isAdmin ? (o.totalWholesale || 0) : (o.totalSell || 0)), 0);
+      const totalMargin = activeList.reduce((s,o) => s + (o.margin || 0), 0);
+
+      document.getElementById("orderStats").innerHTML = `
+        <div class="stat"><div class="val">${totalOrders}</div><div class="lbl">Orders</div></div>
+        <div class="stat"><div class="val">₹${totalAmt}</div><div class="lbl">${isAdmin ? "Wholesale" : "Total Sale"}</div></div>
+        <div class="stat"><div class="val">₹${totalMargin}</div><div class="lbl">${isAdmin ? "Reseller Profit" : "Aapka Profit"}</div></div>
+      `;
+
+      const container = document.getElementById("ordersList");
+      if (!list.length) {
+        container.innerHTML = `<div class="card" style="text-align:center;color:#666;">Abhi koi order nahi hai.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(o => `
+        <div class="card order-card">
+          <div class="order-top">
+            <strong>${o.productName} × ${o.qty}</strong>
+            <span class="badge ${o.status}">${o.status}</span>
+          </div>
+          <div class="order-meta">
+            <b>Customer:</b> ${o.custName} (${o.custPhone})<br/>
+            <b>Address:</b> ${o.address}<br/>
+            <b>Wholesale:</b> ₹${o.totalWholesale} | <b>Customer Price:</b> ₹${o.totalSell} | <b>Margin:</b> ₹${o.margin}<br/>
+            ${isAdmin ? `<b>Reseller:</b> ${o.resellerName} (${o.resellerPhone || o.resellerEmail})` : ""}
+          </div>
+          ${isAdmin ? `
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+              <select style="flex:1;" onchange="updateStatus('${o.id}', this.value)">
+                ${["Pending","Packed","Dispatched","Delivered","Cancelled"].map(st =>
+                  `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                ).join("")}
+              </select>
+            </div>
+          ` : ""}
+        </div>
+      `).join("");
+    }
+
+    window.updateStatus = async (id, status) => {
+      await updateDoc(doc(db, "orders", id), { status });
+      await loadOrders();
+    };
+  </script>
+</body>
+</html>
