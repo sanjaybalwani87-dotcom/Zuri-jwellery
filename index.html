@@ -63,11 +63,12 @@
     input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
     .btn {
       display: inline-block; width: 100%; padding: 11px; border: none; border-radius: 8px;
-      font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 12px; text-align: center;
+      font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 10px; text-align: center;
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-gold { background: var(--gold); color: #fff; }
     .btn-wa { background: #16a34a; color: #fff; }
+    .btn-blue { background: #1d4ed8; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-sm { padding: 7px 10px; font-size: 12px; margin-top: 0; width: auto; }
@@ -108,7 +109,7 @@
     @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, 1fr); } }
     .prod-card {
       background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-      display: flex; flex-direction: column;
+      display: flex; flex-direction: column; cursor: pointer;
     }
     .prod-img {
       width: 100%; height: 150px; object-fit: cover; background: #efe9e1;
@@ -147,14 +148,22 @@
 
     /* Modal */
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50;
-      display: flex; align-items: center; justify-content: center; padding: 14px;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 12px;
     }
     .modal {
       background: #fff; width: 100%; max-width: 420px; border-radius: 14px;
-      padding: 16px; max-height: 90vh; overflow-y: auto;
+      padding: 16px; max-height: 92vh; overflow-y: auto;
     }
-    .modal h3 { margin: 0 0 10px; color: var(--primary); font-size: 17px; }
+    .modal h3 { margin: 0 0 8px; color: var(--primary); font-size: 17px; }
+    .modal-img {
+      width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px;
+      background: #efe9e1; display: block; margin-bottom: 10px;
+    }
+    .modal-desc {
+      font-size: 12px; color: #444; background: #faf7f2; padding: 8px 10px;
+      border-radius: 8px; margin-bottom: 8px; line-height: 1.45;
+    }
     .msg { font-size: 12px; color: var(--danger); margin-top: 8px; text-align: center; }
     .ok-msg { color: var(--success); }
     .profit-box {
@@ -286,11 +295,14 @@
     </nav>
   </div>
 
-  <!-- ORDER / SHARE MODAL -->
-  <div id="orderModal" class="modal-bg hidden">
+  <!-- PRODUCT DETAIL / ORDER / SHARE MODAL -->
+  <div id="orderModal" class="modal-bg hidden" onclick="if(event.target.id==='orderModal') closeModal()">
     <div class="modal">
-      <h3 id="modalTitle">Place Order</h3>
-      <div id="modalProdInfo" style="font-size:13px;color:#555;margin-bottom:8px;"></div>
+      <h3 id="modalTitle">Product Details</h3>
+      <img id="modalProdImg" class="modal-img hidden" alt="Product Photo" />
+      <div id="modalProdInfo" style="font-size:13px;color:#555;margin-bottom:6px;font-weight:600;"></div>
+      <div id="modalProdDesc" class="modal-desc hidden"></div>
+
       <label>Quantity</label>
       <input id="ordQty" type="number" min="1" value="1" oninput="calcProfit()" />
       <label>Aapka Selling Price per piece (₹)</label>
@@ -307,8 +319,9 @@
       </div>
 
       <button id="btnPlaceOrder" class="btn btn-primary" onclick="submitOrder()">Confirm Order</button>
-      <button class="btn btn-wa" onclick="shareOnWhatsApp()">WhatsApp par Share Karein</button>
-      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-blue" onclick="downloadProductPhoto()">📥 Photo Save Karein</button>
+      <button class="btn btn-wa" onclick="shareOnWhatsApp()">💬 WhatsApp par Share Karein</button>
+      <button class="btn btn-outline" onclick="closeModal()">Band Karein</button>
       <div id="ordMsg" class="msg"></div>
     </div>
   </div>
@@ -513,7 +526,7 @@
         return;
       }
       grid.innerHTML = list.map(p => `
-        <div class="prod-card">
+        <div class="prod-card" onclick="openOrderModal('${p.id}')">
           <img class="prod-img" src="${p.img || 'https://via.placeholder.com/300x200?text=Zuri+Jewellery'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/300x200?text=Zuri+Jewellery'" />
           <div class="prod-body">
             <div class="prod-cat">${p.category || "Jewellery"}</div>
@@ -521,8 +534,8 @@
             <div class="prod-price">₹${p.price}</div>
             <div class="prod-stock">Stock: ${p.stock ?? 0} pcs</div>
             <div class="prod-actions">
-              <button class="btn btn-primary" onclick="openOrderModal('${p.id}')">Order / Share</button>
-              ${isAdmin ? `<button class="btn btn-danger" onclick="deleteProduct('${p.id}')">Del</button>` : ""}
+              <button class="btn btn-primary" onclick="event.stopPropagation(); openOrderModal('${p.id}')">Open / Share</button>
+              ${isAdmin ? `<button class="btn btn-danger" onclick="event.stopPropagation(); deleteProduct('${p.id}')">Del</button>` : ""}
             </div>
           </div>
         </div>
@@ -562,12 +575,31 @@
       await loadProducts();
     };
 
-    // Order Modal
+    // Order & Detail Modal
     window.openOrderModal = (id) => {
       selectedProduct = products.find(p => p.id === id);
       if (!selectedProduct) return;
+
       document.getElementById("modalTitle").textContent = selectedProduct.name;
+      const imgEl = document.getElementById("modalProdImg");
+      if (selectedProduct.img) {
+        imgEl.src = selectedProduct.img;
+        imgEl.classList.remove("hidden");
+      } else {
+        imgEl.src = "";
+        imgEl.classList.add("hidden");
+      }
+
       document.getElementById("modalProdInfo").textContent = `Wholesale Rate: ₹${selectedProduct.price} | Available Stock: ${selectedProduct.stock ?? 0} pcs`;
+      const descEl = document.getElementById("modalProdDesc");
+      if (selectedProduct.desc) {
+        descEl.textContent = selectedProduct.desc;
+        descEl.classList.remove("hidden");
+      } else {
+        descEl.textContent = "";
+        descEl.classList.add("hidden");
+      }
+
       document.getElementById("ordQty").value = 1;
       document.getElementById("ordSell").value = Number(selectedProduct.price) + 100;
       document.getElementById("ordMsg").textContent = "";
@@ -585,12 +617,35 @@
       document.getElementById("profitBox").textContent = `Total Bill: ₹${sell * qty} | Aapka Profit: ₹${margin}`;
     };
 
+    window.downloadProductPhoto = () => {
+      const msg = document.getElementById("ordMsg");
+      if (!selectedProduct || !selectedProduct.img) {
+        msg.className = "msg";
+        msg.textContent = "Is product mein photo nahi hai.";
+        return;
+      }
+      try {
+        const a = document.createElement("a");
+        a.href = selectedProduct.img;
+        a.download = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+        a.target = "_blank";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        msg.className = "msg ok-msg";
+        msg.textContent = "Photo download start ho gayi!";
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = "Photo save nahi ho saki.";
+      }
+    };
+
     window.shareOnWhatsApp = async () => {
       if (!selectedProduct) return;
       const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
       const text = `*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
 
-      // Photo + text dono ek saath share karne ki koshish
+      // Chrome browser mein direct photo + text share
       try {
         if (selectedProduct.img && navigator.share) {
           const res = await fetch(selectedProduct.img);
@@ -607,7 +662,7 @@
         if (err && err.name === "AbortError") return;
       }
 
-      // Fallback: agar device/WebView direct file share support na kare
+      // Fallback: Android WebView mein clean text WhatsApp share
       const photoLine = selectedProduct.img && selectedProduct.img.startsWith("http")
         ? "\nPhoto: " + selectedProduct.img
         : "";
@@ -623,10 +678,12 @@
       const msg = document.getElementById("ordMsg");
 
       if (!custName || !custPhone || !address) {
+        msg.className = "msg";
         msg.textContent = "Customer naam, mobile aur address bharna zaroori hai.";
         return;
       }
       if (sellPrice < selectedProduct.price) {
+        msg.className = "msg";
         msg.textContent = `Selling price ₹${selectedProduct.price} se kam nahi ho sakta.`;
         return;
       }
@@ -658,6 +715,7 @@
         closeModal();
         showTab("orders");
       } catch (e) {
+        msg.className = "msg";
         msg.textContent = e.message;
       }
     };
