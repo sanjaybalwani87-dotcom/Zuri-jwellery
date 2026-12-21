@@ -692,4 +692,826 @@
         await setDoc(doc(db, "users", currentUser.uid), { payoutDetails }, { merge: true });
         userProfile.payoutDetails = payoutDetails;
         msg.className = "msg ok-msg";
-        msg.textContent = "
+        msg.textContent = "Payout details save ho gayi! Ab aapke naye orders mein yeh details attach hongi.";
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    window.copyText = (txt, label) => {
+      if (!txt) return;
+      navigator.clipboard?.writeText(txt).then(() => {
+        alert((label || "Text") + " copy ho gaya!");
+      }).catch(() => {
+        alert((label || "Value") + ": " + txt);
+      });
+    };
+
+    // Load & Save Payment + Support Settings
+    async function loadPaymentSettings() {
+      try {
+        const snap = await getDoc(doc(db, "settings", "payment"));
+        if (snap.exists()) {
+          const d = snap.data();
+          paymentSettings = {
+            upiId: d.upiId || "",
+            upiName: d.upiName || "Zuri Jewellery",
+            enableUpi: d.enableUpi !== false,
+            enableCod: d.enableCod === true,
+            supportPhone: d.supportPhone || DEFAULT_SUPPORT_PHONE
+          };
+        }
+      } catch (e) {
+        console.warn("Settings load error:", e.message);
+      }
+      const supInput = document.getElementById("setSupportPhone");
+      const upiInput = document.getElementById("setUpiId");
+      const nameInput = document.getElementById("setUpiName");
+      const enUpi = document.getElementById("setEnableUpi");
+      const enCod = document.getElementById("setEnableCod");
+      if (supInput) supInput.value = paymentSettings.supportPhone;
+      if (upiInput) upiInput.value = paymentSettings.upiId;
+      if (nameInput) nameInput.value = paymentSettings.upiName;
+      if (enUpi) enUpi.checked = paymentSettings.enableUpi;
+      if (enCod) enCod.checked = paymentSettings.enableCod;
+      applySupportPhone();
+    }
+
+    window.savePaymentSettings = async () => {
+      const supportPhone = document.getElementById("setSupportPhone").value.trim() || DEFAULT_SUPPORT_PHONE;
+      const enableUpi = document.getElementById("setEnableUpi").checked;
+      const enableCod = document.getElementById("setEnableCod").checked;
+      const upiId = document.getElementById("setUpiId").value.trim();
+      const upiName = document.getElementById("setUpiName").value.trim() || "Zuri Jewellery";
+      const msg = document.getElementById("paySetMsg");
+
+      if (!enableUpi && !enableCod) {
+        msg.className = "msg";
+        msg.textContent = "Kam se kam ek payment option chalu rakhein.";
+        return;
+      }
+      if (enableUpi && !upiId) {
+        msg.className = "msg";
+        msg.textContent = "UPI chalu rakhne ke liye UPI ID daalna zaroori hai.";
+        return;
+      }
+      try {
+        await setDoc(doc(db, "settings", "payment"), {
+          upiId, upiName, enableUpi, enableCod, supportPhone, updatedAt: serverTimestamp()
+        });
+        paymentSettings = { upiId, upiName, enableUpi, enableCod, supportPhone };
+        applySupportPhone();
+        msg.className = "msg ok-msg";
+        msg.textContent = "Payment aur Customer Care settings save ho gayi!";
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    // Resellers Contact List (Admin Only)
+    window.loadResellers = async () => {
+      if (!isAdmin) return;
+      const listEl = document.getElementById("resellersList");
+      listEl.innerHTML = `<div style="font-size:12px;color:#666;text-align:center;">Loading...</div>`;
+      try {
+        const snap = await getDocs(collection(db, "users"));
+        resellers = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(u => (u.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase());
+        document.getElementById("resellerCount").textContent = resellers.length;
+        renderResellers();
+      } catch (e) {
+        listEl.innerHTML = `<div class="msg">Resellers list load nahi hui: ${e.message}</div>`;
+      }
+    };
+
+    window.renderResellers = () => {
+      const q = (document.getElementById("resellerSearch")?.value || "").trim().toLowerCase();
+      const filtered = resellers.filter(r =>
+        (r.name || "").toLowerCase().includes(q) ||
+        (r.phone || "").toLowerCase().includes(q) ||
+        (r.email || "").toLowerCase().includes(q)
+      );
+      const listEl = document.getElementById("resellersList");
+      if (!filtered.length) {
+        listEl.innerHTML = `<div style="font-size:12px;color:#666;text-align:center;padding:8px;">Abhi koi reseller nahi mila.</div>`;
+        return;
+      }
+      listEl.innerHTML = filtered.map(r => {
+        const digits = (r.phone || "").replace(/\D/g, "");
+        const waNum = digits.length === 10 ? "91" + digits : digits;
+        const p = r.payoutDetails;
+        const payoutStr = p
+          ? (p.method === "UPI" ? `UPI: <b>${p.upi}</b>` : `Bank: <b>${p.acc}</b> (${p.ifsc})`)
+          : `<span style="color:#92400e;">Payout details saved nahi</span>`;
+        return `
+          <div class="reseller-item">
+            <div class="reseller-top">
+              <strong>${r.name || "Reseller"}</strong>
+              <span>${r.phone || "-"}</span>
+            </div>
+            <div style="font-size:11px;color:#555;">${r.email || ""}</div>
+            <div style="font-size:11px;margin-top:2px;">${payoutStr}</div>
+            ${digits ? `
+              <div class="reseller-actions">
+                <a href="tel:${digits}" style="background:var(--primary);">📞 Call</a>
+                <a href="https://wa.me/${waNum}" target="_blank" style="background:#16a34a;">💬 WhatsApp</a>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+    };
+
+    // Address Helper
+    function getValidatedAddress() {
+      const pincode = document.getElementById("ordPincode").value.trim();
+      const city = document.getElementById("ordCity").value.trim();
+      const state = document.getElementById("ordState").value.trim();
+      const house = document.getElementById("ordHouse").value.trim();
+      const area = document.getElementById("ordArea").value.trim();
+
+      if (!pincode || !city || !state || !house || !area) {
+        return { error: "Pincode, City, State, House/Building aur Road/Area — paanchon fields bharna zaroori hai." };
+      }
+      if (!/^\d{6}$/.test(pincode)) {
+        return { error: "Sahi 6-digit Pincode daalein." };
+      }
+      const formatted = `${house}, ${area}, ${city}, ${state} - ${pincode}`;
+      return {
+        formatted,
+        details: { pincode, city, state, house, area }
+      };
+    }
+
+    window.selectPayMode = (mode) => {
+      selectedPayMode = mode;
+      document.getElementById("radioUpi").checked = (mode === "UPI");
+      document.getElementById("radioCod").checked = (mode === "COD");
+      document.getElementById("payOptUpi").classList.toggle("selected", mode === "UPI");
+      document.getElementById("payOptCod").classList.toggle("selected", mode === "COD");
+      document.getElementById("upiInlineDetails").classList.toggle("hidden", mode !== "UPI");
+      document.getElementById("btnPlaceOrder").textContent = mode === "UPI"
+        ? "Payment Kar Diya — Order Confirm Karein"
+        : "Confirm COD Order";
+    };
+
+    window.goToPaymentStep = () => {
+      const msg = document.getElementById("ordMsg");
+      msg.textContent = "";
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sellPrice = Number(document.getElementById("ordSell").value) || 0;
+      const custName = document.getElementById("ordCustName").value.trim();
+      const custPhone = document.getElementById("ordCustPhone").value.trim();
+      const addrRes = getValidatedAddress();
+
+      if (!custName || !custPhone) {
+        msg.className = "msg";
+        msg.textContent = "Customer naam aur mobile number bharna zaroori hai.";
+        return;
+      }
+      if (addrRes.error) {
+        msg.className = "msg";
+        msg.textContent = addrRes.error;
+        return;
+      }
+      if (sellPrice < selectedProduct.price) {
+        msg.className = "msg";
+        msg.textContent = `Selling price ₹${selectedProduct.price} se kam nahi ho sakta.`;
+        return;
+      }
+
+      const cost = Number(selectedProduct.price) * qty;
+      const totalSell = sellPrice * qty;
+      const margin = totalSell - cost;
+
+      document.getElementById("sumItemText").textContent = `${selectedProduct.name} × ${qty}`;
+      document.getElementById("sumWholesale").textContent = `₹${cost}`;
+      document.getElementById("sumProfit").textContent = `₹${margin}`;
+      document.getElementById("sumPayable").textContent = `₹${cost}`;
+      document.getElementById("sumCustTotal").textContent = `₹${totalSell}`;
+      document.getElementById("upiBtnAmt").textContent = `₹${cost}`;
+      document.getElementById("custPayBtnAmt").textContent = `₹${totalSell}`;
+      document.getElementById("displayUpiId").textContent = paymentSettings.upiId || "Admin ne UPI ID set nahi kiya hai";
+
+      const showUpi = paymentSettings.enableUpi;
+      const showCod = paymentSettings.enableCod;
+      document.getElementById("payOptUpi").classList.toggle("hidden", !showUpi);
+      document.getElementById("payOptCod").classList.toggle("hidden", !showCod);
+      document.getElementById("noPayOptMsg").classList.toggle("hidden", showUpi || showCod);
+      document.getElementById("btnPlaceOrder").classList.toggle("hidden", !(showUpi || showCod));
+
+      if (showUpi) {
+        selectPayMode("UPI");
+      } else if (showCod) {
+        selectPayMode("COD");
+      }
+
+      document.getElementById("checkoutStep1").classList.add("hidden");
+      document.getElementById("checkoutStep2").classList.remove("hidden");
+      document.getElementById("stepPill1").classList.remove("active");
+      document.getElementById("stepPill2").classList.add("active");
+    };
+
+    window.backToDetailsStep = () => {
+      document.getElementById("ordMsg").textContent = "";
+      document.getElementById("checkoutStep2").classList.add("hidden");
+      document.getElementById("checkoutStep1").classList.remove("hidden");
+      document.getElementById("stepPill2").classList.remove("active");
+      document.getElementById("stepPill1").classList.add("active");
+    };
+
+    window.copyUpiId = () => {
+      const msg = document.getElementById("ordMsg");
+      if (!paymentSettings.upiId) {
+        msg.className = "msg";
+        msg.textContent = "Abhi UPI ID set nahi hai.";
+        return;
+      }
+      navigator.clipboard?.writeText(paymentSettings.upiId).then(() => {
+        msg.className = "msg ok-msg";
+        msg.textContent = "UPI ID copy ho gaya!";
+      }).catch(() => {
+        msg.className = "msg";
+        msg.textContent = "UPI ID: " + paymentSettings.upiId;
+      });
+    };
+
+    window.openUpiApp = () => {
+      const msg = document.getElementById("ordMsg");
+      if (!selectedProduct || !paymentSettings.upiId) {
+        msg.className = "msg";
+        msg.textContent = "Admin ne abhi UPI ID set nahi kiya hai.";
+        return;
+      }
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const amt = Number(selectedProduct.price) * qty;
+      const note = `Zuri Order - ${selectedProduct.name} x${qty}`;
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(paymentSettings.upiId)}&pn=${encodeURIComponent(paymentSettings.upiName)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent(note)}`;
+      window.location.href = upiUrl;
+    };
+
+    // Direct Customer Online Payment Request (Customer Price via WhatsApp)
+    window.sendCustomerPaymentLink = () => {
+      const msg = document.getElementById("ordMsg");
+      if (!selectedProduct || !paymentSettings.upiId) {
+        msg.className = "msg";
+        msg.textContent = "Admin ne abhi UPI ID set nahi kiya hai.";
+        return;
+      }
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sellPrice = Number(document.getElementById("ordSell").value) || selectedProduct.price;
+      const totalSell = sellPrice * qty;
+      const custPhoneRaw = document.getElementById("ordCustPhone").value.replace(/\D/g, "");
+      const waNum = custPhoneRaw.length === 10 ? "91" + custPhoneRaw : custPhoneRaw;
+      const note = `Order - ${selectedProduct.name} x${qty}`;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(paymentSettings.upiId)}&pn=${encodeURIComponent(paymentSettings.upiName)}&am=${encodeURIComponent(totalSell)}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const text = `🛍️ *Order Payment Request*\nItem: *${selectedProduct.name} × ${qty}*\nTotal Amount: *₹${totalSell}*\n\nUPI ID: ${paymentSettings.upiId}\nName: ${paymentSettings.upiName}\n\nDirect UPI App se Pay karein:\n${upiLink}\n\nPayment ke baad screenshot bhej dein.`;
+      const waUrl = waNum
+        ? `https://wa.me/${waNum}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, "_blank");
+    };
+
+    // Photo Upload & Auto-Compress
+    window.handlePhotoPick = (event) => {
+      const file = event.target.files && event.target.files[0];
+      const status = document.getElementById("photoStatus");
+      if (!file) return;
+
+      status.textContent = "Photo ready ho rahi hai...";
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSize = 700;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSize || h > maxSize) {
+            if (w >= h) {
+              h = Math.round((h * maxSize) / w);
+              w = maxSize;
+            } else {
+              w = Math.round((w * maxSize) / h);
+              h = maxSize;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let quality = 0.72;
+          let dataUrl = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrl.length > 700000 && quality > 0.3) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+
+          uploadedImgData = dataUrl;
+          document.getElementById("pImg").value = "";
+          document.getElementById("photoPreview").src = dataUrl;
+          document.getElementById("photoPreviewWrap").classList.remove("hidden");
+          const kb = Math.round((dataUrl.length * 0.75) / 1024);
+          status.textContent = `Photo selected (~${kb} KB). Save Product par tap karein.`;
+        };
+        img.onerror = () => {
+          status.textContent = "Photo load nahi ho saki. Doosri photo chunein.";
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.previewFromUrl = () => {
+      const url = document.getElementById("pImg").value.trim();
+      if (url && !uploadedImgData) {
+        document.getElementById("photoPreview").src = url;
+        document.getElementById("photoPreviewWrap").classList.remove("hidden");
+        document.getElementById("photoStatus").textContent = "Image URL preview.";
+      } else if (!url && !uploadedImgData) {
+        document.getElementById("photoPreviewWrap").classList.add("hidden");
+        document.getElementById("photoStatus").textContent = "";
+      }
+    };
+
+    window.clearSelectedPhoto = () => {
+      uploadedImgData = "";
+      document.getElementById("pFileCam").value = "";
+      document.getElementById("pFileGal").value = "";
+      document.getElementById("pImg").value = "";
+      document.getElementById("photoPreviewWrap").classList.add("hidden");
+      document.getElementById("photoPreview").src = "";
+      document.getElementById("photoStatus").textContent = "";
+    };
+
+    // Auth UI
+    window.switchAuth = (mode) => {
+      authMode = mode;
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
+      document.getElementById("signupExtra").classList.toggle("hidden", mode === "login");
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Login Karein" : "Account Banayein";
+      document.getElementById("authMsg").textContent = "";
+    };
+
+    window.handleAuth = async () => {
+      const email = document.getElementById("authEmail").value.trim().toLowerCase();
+      const pass = document.getElementById("authPass").value;
+      const msg = document.getElementById("authMsg");
+      msg.textContent = "";
+      try {
+        if (authMode === "login") {
+          await signInWithEmailAndPassword(auth, email, pass);
+        } else {
+          const name = document.getElementById("regName").value.trim();
+          const phone = document.getElementById("regPhone").value.trim();
+          if (!name || !phone) { msg.textContent = "Naam aur mobile number zaroori hai."; return; }
+          const cred = await createUserWithEmailAndPassword(auth, email, pass);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            name, phone, email, role: email === ADMIN_EMAIL.toLowerCase() ? "admin" : "reseller",
+            createdAt: serverTimestamp()
+          });
+        }
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    };
+
+    window.handleLogout = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        document.getElementById("authScreen").classList.remove("hidden");
+        document.getElementById("appScreen").classList.add("hidden");
+        return;
+      }
+      isAdmin = (user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const uSnap = await getDoc(doc(db, "users", user.uid));
+      userProfile = uSnap.exists() ? uSnap.data() : { name: user.email.split("@")[0], phone: "", email: user.email };
+
+      document.getElementById("userLabel").textContent = isAdmin
+        ? `Admin • ${userProfile.name}`
+        : `Reseller • ${userProfile.name}`;
+      document.getElementById("navAdmin").classList.toggle("hidden", !isAdmin);
+      document.getElementById("resellerPayoutCard").classList.toggle("hidden", isAdmin);
+      if (!isAdmin) fillMyPayoutForm();
+
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+
+      await loadPaymentSettings();
+      await loadProducts();
+      await loadOrders();
+      if (isAdmin) await loadResellers();
+    });
+
+    // Tabs
+    window.showTab = (tab) => {
+      document.getElementById("secCatalog").classList.toggle("hidden", tab !== "catalog");
+      document.getElementById("secOrders").classList.toggle("hidden", tab !== "orders");
+      document.getElementById("secAdmin").classList.toggle("hidden", tab !== "admin");
+      document.getElementById("navCatalog").classList.toggle("active", tab === "catalog");
+      document.getElementById("navOrders").classList.toggle("active", tab === "orders");
+      document.getElementById("navAdmin").classList.toggle("active", tab === "admin");
+      if (tab === "orders") loadOrders();
+      if (tab === "admin" && isAdmin) loadResellers();
+    };
+
+    // Products
+    async function loadProducts() {
+      const q = query(collection(db, "products"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderProducts();
+    }
+
+    window.renderProducts = () => {
+      const s = document.getElementById("searchBox").value.trim().toLowerCase();
+      const cat = document.getElementById("catFilter").value;
+      const list = products.filter(p => {
+        const matchText = (p.name || "").toLowerCase().includes(s) || (p.desc || "").toLowerCase().includes(s);
+        const matchCat = !cat || p.category === cat;
+        return matchText && matchCat;
+      });
+      const grid = document.getElementById("productGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:#666;">Abhi koi product nahi mila.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(p => `
+        <div class="prod-card" onclick="openOrderModal('${p.id}')">
+          <img class="prod-img" src="${p.img || 'https://via.placeholder.com/300x200?text=Zuri+Jewellery'}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/300x200?text=Zuri+Jewellery'" />
+          <div class="prod-body">
+            <div class="prod-cat">${p.category || "Jewellery"}</div>
+            <div class="prod-title">${p.name}</div>
+            <div class="prod-price">₹${p.price}</div>
+            <div class="prod-stock">Stock: ${p.stock ?? 0} pcs</div>
+            <div class="prod-actions">
+              <button class="btn btn-primary" onclick="event.stopPropagation(); openOrderModal('${p.id}')">Open / Share</button>
+              ${isAdmin ? `<button class="btn btn-danger" onclick="event.stopPropagation(); deleteProduct('${p.id}')">Del</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.addProduct = async () => {
+      const name = document.getElementById("pName").value.trim();
+      const category = document.getElementById("pCat").value;
+      const price = Number(document.getElementById("pPrice").value);
+      const stock = Number(document.getElementById("pStock").value);
+      const urlImg = document.getElementById("pImg").value.trim();
+      const img = uploadedImgData || urlImg;
+      const desc = document.getElementById("pDesc").value.trim();
+      const msg = document.getElementById("adminMsg");
+      if (!name || !price) { msg.className = "msg"; msg.textContent = "Product name aur rate daalein."; return; }
+      msg.className = "msg";
+      msg.textContent = "Saving...";
+      try {
+        await addDoc(collection(db, "products"), {
+          name, category, price, stock: stock || 0, img, desc, createdAt: serverTimestamp()
+        });
+        ["pName","pPrice","pStock","pImg","pDesc"].forEach(id => document.getElementById(id).value = "");
+        clearSelectedPhoto();
+        msg.className = "msg ok-msg";
+        msg.textContent = "Product save ho gaya!";
+        await loadProducts();
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    window.deleteProduct = async (id) => {
+      if (!confirm("Ye product delete karna hai?")) return;
+      await deleteDoc(doc(db, "products", id));
+      await loadProducts();
+    };
+
+    // Order & Detail Modal
+    window.openOrderModal = (id) => {
+      selectedProduct = products.find(p => p.id === id);
+      if (!selectedProduct) return;
+
+      document.getElementById("modalTitle").textContent = selectedProduct.name;
+      const imgEl = document.getElementById("modalProdImg");
+      if (selectedProduct.img) {
+        imgEl.src = selectedProduct.img;
+        imgEl.classList.remove("hidden");
+      } else {
+        imgEl.src = "";
+        imgEl.classList.add("hidden");
+      }
+
+      document.getElementById("modalProdInfo").textContent = `Wholesale Rate: ₹${selectedProduct.price} | Available Stock: ${selectedProduct.stock ?? 0} pcs`;
+      const descEl = document.getElementById("modalProdDesc");
+      if (selectedProduct.desc) {
+        descEl.textContent = selectedProduct.desc;
+        descEl.classList.remove("hidden");
+      } else {
+        descEl.textContent = "";
+        descEl.classList.add("hidden");
+      }
+
+      document.getElementById("ordQty").value = 1;
+      document.getElementById("ordSell").value = Number(selectedProduct.price) + 100;
+      document.getElementById("ordMsg").textContent = "";
+      backToDetailsStep();
+      calcProfit();
+      document.getElementById("orderModal").classList.remove("hidden");
+    };
+    window.closeModal = () => document.getElementById("orderModal").classList.add("hidden");
+
+    window.calcProfit = () => {
+      if (!selectedProduct) return;
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sell = Number(document.getElementById("ordSell").value) || 0;
+      const cost = Number(selectedProduct.price) * qty;
+      const margin = (sell * qty) - cost;
+      document.getElementById("profitBox").textContent = `Total Bill: ₹${sell * qty} | Aapka Profit: ₹${margin}`;
+    };
+
+    // Helper: Base64 DataURL -> File (reliable inside Android WebView & Chrome)
+    function dataUrlToFile(dataUrl, fileName) {
+      const parts = dataUrl.split(",");
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+      const binary = atob(parts[1]);
+      const arr = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        arr[i] = binary.charCodeAt(i);
+      }
+      return new File([arr], fileName, { type: mime });
+    }
+
+    async function imageSrcToFile(src, fileName) {
+      if (src.startsWith("data:")) {
+        return dataUrlToFile(src, fileName);
+      }
+      const res = await fetch(src, { mode: "cors" });
+      if (!res.ok) throw new Error("Image fetch failed");
+      const blob = await res.blob();
+      return new File([blob], fileName, { type: blob.type || "image/jpeg" });
+    }
+
+    window.downloadProductPhoto = () => {
+      const msg = document.getElementById("ordMsg");
+      if (!selectedProduct || !selectedProduct.img) {
+        msg.className = "msg";
+        msg.textContent = "Is product mein photo nahi hai.";
+        return;
+      }
+      try {
+        const a = document.createElement("a");
+        a.href = selectedProduct.img;
+        a.download = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+        a.target = "_blank";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        msg.className = "msg ok-msg";
+        msg.textContent = "Photo save ho gayi!";
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = "Photo save nahi ho saki.";
+      }
+    };
+
+    // DIRECT PHOTO + DETAILS SHARE (NO LINK, CLEAN TEXT)
+    window.shareOnWhatsApp = async () => {
+      if (!selectedProduct) return;
+      const msg = document.getElementById("ordMsg");
+      msg.textContent = "";
+      const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
+      const text = `✨ *${selectedProduct.name}*\n💰 Price: *₹${sell}*\n${selectedProduct.desc ? "📝 " + selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
+
+      if (selectedProduct.img && navigator.share) {
+        try {
+          const fileName = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+          const file = await imageSrcToFile(selectedProduct.img, fileName);
+
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], text: text });
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          console.warn("Direct file share failed:", err);
+        }
+      }
+
+      // Fallback for APK/WebView that blocks navigator.share({ files })
+      if (selectedProduct.img) {
+        downloadProductPhoto();
+        msg.className = "msg";
+        msg.textContent = "Is browser/APK me direct photo share blocked hai. Photo save ho gayi hai, WhatsApp me attach kar dein.";
+      }
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    };
+
+    window.submitOrder = async () => {
+      const qty = Math.max(1, Number(document.getElementById("ordQty").value) || 1);
+      const sellPrice = Number(document.getElementById("ordSell").value) || 0;
+      const custName = document.getElementById("ordCustName").value.trim();
+      const custPhone = document.getElementById("ordCustPhone").value.trim();
+      const addrRes = getValidatedAddress();
+      const msg = document.getElementById("ordMsg");
+
+      if (!custName || !custPhone) {
+        msg.className = "msg";
+        msg.textContent = "Customer naam aur mobile number bharna zaroori hai.";
+        return;
+      }
+      if (addrRes.error) {
+        msg.className = "msg";
+        msg.textContent = addrRes.error;
+        return;
+      }
+      if (sellPrice < selectedProduct.price) {
+        msg.className = "msg";
+        msg.textContent = `Selling price ₹${selectedProduct.price} se kam nahi ho sakta.`;
+        return;
+      }
+
+      const totalWholesale = Number(selectedProduct.price) * qty;
+      const totalSell = sellPrice * qty;
+      const margin = totalSell - totalWholesale;
+      const paymentMode = selectedPayMode;
+      const paymentStatus = paymentMode === "UPI" ? "Verification Pending" : "Pending";
+
+      try {
+        await addDoc(collection(db, "orders"), {
+          productId: selectedProduct.id,
+          productName: selectedProduct.name,
+          wholesaleRate: Number(selectedProduct.price),
+          sellPrice,
+          qty,
+          totalWholesale,
+          totalSell,
+          margin,
+          custName,
+          custPhone,
+          address: addrRes.formatted,
+          addressDetails: addrRes.details,
+          paymentMode,
+          paymentStatus,
+          marginPaidStatus: "Pending",
+          resellerPayout: (userProfile && userProfile.payoutDetails) ? userProfile.payoutDetails : null,
+          resellerId: currentUser.uid,
+          resellerName: userProfile.name,
+          resellerPhone: userProfile.phone || "",
+          resellerEmail: currentUser.email,
+          status: "Pending",
+          createdAt: serverTimestamp()
+        });
+        ["ordCustName","ordCustPhone","ordPincode","ordCity","ordState","ordHouse","ordArea"].forEach(id => document.getElementById(id).value = "");
+        closeModal();
+        showTab("orders");
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    // Orders
+    async function loadOrders() {
+      const q = isAdmin
+        ? query(collection(db, "orders"), orderBy("createdAt", "desc"))
+        : query(collection(db, "orders"), where("resellerId", "==", currentUser.uid));
+      const snap = await getDocs(q);
+      let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!isAdmin) {
+        list.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      }
+
+      const totalOrders = list.length;
+      const activeList = list.filter(o => o.status !== "Cancelled");
+      const totalAmt = activeList.reduce((s,o) => s + (isAdmin ? (o.totalWholesale || 0) : (o.totalSell || 0)), 0);
+      const totalMargin = activeList.reduce((s,o) => s + (o.margin || 0), 0);
+
+      document.getElementById("orderStats").innerHTML = `
+        <div class="stat"><div class="val">${totalOrders}</div><div class="lbl">Orders</div></div>
+        <div class="stat"><div class="val">₹${totalAmt}</div><div class="lbl">${isAdmin ? "Wholesale" : "Total Sale"}</div></div>
+        <div class="stat"><div class="val">₹${totalMargin}</div><div class="lbl">${isAdmin ? "Reseller Profit" : "Aapka Profit"}</div></div>
+      `;
+
+      const container = document.getElementById("ordersList");
+      if (!list.length) {
+        container.innerHTML = `<div class="card" style="text-align:center;color:#666;">Abhi koi order nahi hai.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(o => {
+        const payMode = o.paymentMode || "COD";
+        const payStatus = o.paymentStatus || "Pending";
+        const payCls = (payStatus === "Paid / Verified" || payStatus === "COD Collected")
+          ? "paid"
+          : (payStatus === "Refunded" ? "refunded" : "");
+        const marginStatus = o.marginPaidStatus || "Pending";
+        const marginCls = marginStatus === "Paid" ? "paid" : "";
+        const qty = Number(o.qty) || 1;
+        const wsRate = o.wholesaleRate ?? Math.round((o.totalWholesale || 0) / qty);
+        const custRate = o.sellPrice ?? Math.round((o.totalSell || 0) / qty);
+        const orderDate = o.createdAt?.seconds
+          ? new Date(o.createdAt.seconds * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+          : "";
+
+        let payoutHtml = "";
+        if (isAdmin) {
+          const p = o.resellerPayout;
+          if (p && p.method === "UPI") {
+            payoutHtml = `
+              <div class="payout-box">
+                <strong>Commission Transfer (UPI): ₹${o.margin}</strong><br/>
+                Name: ${p.holder}<br/>
+                UPI: <b>${p.upi}</b>
+                <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="copyText('${p.upi}', 'UPI ID')">Copy</button>
+              </div>
+            `;
+          } else if (p && p.method === "BANK") {
+            payoutHtml = `
+              <div class="payout-box">
+                <strong>Commission Transfer (Bank): ₹${o.margin}</strong><br/>
+                Name: ${p.holder}<br/>
+                A/C: <b>${p.acc}</b> <button type="button" class="btn btn-outline btn-sm" onclick="copyText('${p.acc}', 'Account Number')">Copy</button><br/>
+                IFSC: <b>${p.ifsc}</b> <button type="button" class="btn btn-outline btn-sm" onclick="copyText('${p.ifsc}', 'IFSC Code')">Copy</button>
+              </div>
+            `;
+          } else {
+            payoutHtml = `<div class="payout-box" style="background:#fef3c7;border-color:#fde68a;color:#92400e;">Reseller ne abhi UPI/Bank details save nahi ki hain.</div>`;
+          }
+        }
+
+        return `
+        <div class="card order-card">
+          <div class="order-top">
+            <strong>${o.productName} × ${qty}</strong>
+            <span class="badge ${o.status}">${o.status}</span>
+          </div>
+          <div class="order-meta">
+            ${orderDate ? `<b>Date:</b> ${orderDate}<br/>` : ""}
+            <b>Customer:</b> ${o.custName} (${o.custPhone})<br/>
+            <b>Address:</b> ${o.address}
+            <div class="order-record">
+              <div class="order-record-row">
+                <span>Reseller / Wholesale Rate:</span>
+                <span>₹${wsRate} × ${qty} = <b>₹${o.totalWholesale}</b></span>
+              </div>
+              <div class="order-record-row">
+                <span>Customer Price:</span>
+                <span>₹${custRate} × ${qty} = <b>₹${o.totalSell}</b></span>
+              </div>
+              <div class="order-record-profit">
+                <span>${isAdmin ? "Reseller Margin (Profit):" : "Aapka Profit:"}</span>
+                <span>₹${o.margin}</span>
+              </div>
+            </div>
+            <b>Payment:</b> ${payMode} <span class="pay-badge ${payCls}">${payStatus}</span><br/>
+            <b>Commission Payout:</b> <span class="pay-badge ${marginCls}">${marginStatus}</span>
+            ${isAdmin ? `<br/><b>Reseller:</b> ${o.resellerName} (${o.resellerPhone || o.resellerEmail})` : ""}
+            ${payoutHtml}
+          </div>
+          ${isAdmin ? `
+            <div style="display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+              <select style="flex:1;min-width:110px;" onchange="updateStatus('${o.id}', this.value)">
+                ${["Pending","Packed","Dispatched","Delivered","Cancelled"].map(st =>
+                  `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                ).join("")}
+              </select>
+              <select style="flex:1;min-width:120px;" onchange="updatePaymentStatus('${o.id}', this.value)">
+                ${["Pending","Verification Pending","Paid / Verified","COD Collected","Refunded"].map(ps =>
+                  `<option value="${ps}" ${payStatus === ps ? "selected" : ""}>${ps}</option>`
+                ).join("")}
+              </select>
+              <select style="flex:1;min-width:120px;" onchange="updateMarginStatus('${o.id}', this.value)">
+                <option value="Pending" ${marginStatus === "Pending" ? "selected" : ""}>Comm: Pending</option>
+                <option value="Paid" ${marginStatus === "Paid" ? "selected" : ""}>Comm: Paid</option>
+              </select>
+            </div>
+          ` : ""}
+        </div>
+      `;
+      }).join("");
+    }
+
+    window.updateStatus = async (id, status) => {
+      await updateDoc(doc(db, "orders", id), { status });
+      await loadOrders();
+    };
+
+    window.updatePaymentStatus = async (id, paymentStatus) => {
+      await updateDoc(doc(db, "orders", id), { paymentStatus });
+      await loadOrders();
+    };
+
+    window.updateMarginStatus = async (id, marginPaidStatus) => {
+      await updateDoc(doc(db, "orders", id), { marginPaidStatus });
+      await loadOrders();
+    };
+  </script>
+</body>
+</html>
