@@ -72,7 +72,7 @@
     .btn-blue { background: #1d4ed8; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
     .btn-danger { background: var(--danger); color: #fff; }
-    .btn-sm { padding: 7px 10px; font-size: 12px; margin-top: 0; width: auto; }
+    .btn-sm { padding: 6px 10px; font-size: 11px; margin-top: 0; width: auto; }
 
     /* Photo Picker */
     .photo-btns { display: flex; gap: 8px; margin-top: 4px; }
@@ -139,6 +139,13 @@
       background: #efe9e1; color: var(--muted);
     }
     .step-pill.active { background: var(--primary); color: #fff; }
+
+    /* Payout Box */
+    .payout-box {
+      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px;
+      padding: 10px; margin-top: 8px; font-size: 12px; line-height: 1.5;
+    }
+    .payout-box strong { color: #166534; }
 
     /* Stats */
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -286,6 +293,36 @@
 
       <!-- ORDERS TAB -->
       <section id="secOrders" class="hidden">
+        <!-- RESELLER PAYOUT DETAILS CARD -->
+        <div id="resellerPayoutCard" class="card hidden">
+          <h3 style="margin:0 0 6px;color:var(--primary);font-size:15px;">💰 My Commission / Payout Details</h3>
+          <p style="font-size:11px;color:var(--muted);margin:0 0 8px;">Apna UPI ID ya Bank Account save karein, taaki aapka profit/commission seedha aapke account mein transfer ho sake.</p>
+
+          <label>Payment Method</label>
+          <select id="myPayMethod" onchange="toggleMyPayoutFields()">
+            <option value="UPI">UPI ID (PhonePe / GPay / Paytm)</option>
+            <option value="BANK">Bank Account Transfer</option>
+          </select>
+
+          <label>Account Holder Name</label>
+          <input id="myPayHolder" placeholder="Jo naam bank/UPI mein hai" />
+
+          <div id="myUpiWrap">
+            <label>UPI ID</label>
+            <input id="myPayUpi" placeholder="e.g. 9876543210@ybl" />
+          </div>
+
+          <div id="myBankWrap" class="hidden">
+            <label>Bank Account Number</label>
+            <input id="myPayAcc" placeholder="Enter account number" />
+            <label>IFSC Code</label>
+            <input id="myPayIfsc" placeholder="e.g. SBIN0001234" style="text-transform:uppercase;" />
+          </div>
+
+          <button class="btn btn-gold" onclick="saveMyPayoutDetails()">Save Payout Details</button>
+          <div id="myPayMsg" class="msg"></div>
+        </div>
+
         <div class="stats" id="orderStats"></div>
         <div id="ordersList"></div>
       </section>
@@ -359,7 +396,7 @@
         </div>
 
         <div id="adminOrdersHint" class="card" style="font-size:12px;color:#555;">
-          Sabhi resellers ke orders aur payment status dekhne/update karne ke liye neeche <b>Orders</b> tab kholein.
+          Sabhi resellers ke orders, payout UPI/Bank details aur commission status dekhne/update karne ke liye neeche <b>Orders</b> tab kholein.
         </div>
       </section>
     </div>
@@ -405,7 +442,7 @@
 
         <button class="btn btn-primary" onclick="goToPaymentStep()">Continue to Payment →</button>
         <button class="btn btn-blue" onclick="downloadProductPhoto()">📥 Photo Save Karein</button>
-        <button class="btn btn-wa" onclick="shareOnWhatsApp()">💬 WhatsApp par Share Karein</button>
+        <button class="btn btn-wa" onclick="shareOnWhatsApp()">💬 Photo + Details Share Karein</button>
       </div>
 
       <!-- STEP 2: FLIPKART-STYLE PAYMENT SCREEN -->
@@ -504,6 +541,72 @@
       upiName: "Zuri Jewellery",
       enableUpi: true,
       enableCod: false
+    };
+
+    // Reseller Payout Details Functions
+    window.toggleMyPayoutFields = () => {
+      const m = document.getElementById("myPayMethod").value;
+      document.getElementById("myUpiWrap").classList.toggle("hidden", m !== "UPI");
+      document.getElementById("myBankWrap").classList.toggle("hidden", m !== "BANK");
+    };
+
+    function fillMyPayoutForm() {
+      const p = (userProfile && userProfile.payoutDetails) ? userProfile.payoutDetails : null;
+      if (!p) return;
+      document.getElementById("myPayMethod").value = p.method || "UPI";
+      document.getElementById("myPayHolder").value = p.holder || "";
+      document.getElementById("myPayUpi").value = p.upi || "";
+      document.getElementById("myPayAcc").value = p.acc || "";
+      document.getElementById("myPayIfsc").value = p.ifsc || "";
+      toggleMyPayoutFields();
+    }
+
+    window.saveMyPayoutDetails = async () => {
+      const method = document.getElementById("myPayMethod").value;
+      const holder = document.getElementById("myPayHolder").value.trim();
+      const upi = document.getElementById("myPayUpi").value.trim();
+      const acc = document.getElementById("myPayAcc").value.trim();
+      const ifsc = document.getElementById("myPayIfsc").value.trim().toUpperCase();
+      const msg = document.getElementById("myPayMsg");
+
+      if (!holder) {
+        msg.className = "msg";
+        msg.textContent = "Account Holder Name daalna zaroori hai.";
+        return;
+      }
+      if (method === "UPI" && !upi.includes("@")) {
+        msg.className = "msg";
+        msg.textContent = "Sahi UPI ID daalein (jaise 9876543210@ybl).";
+        return;
+      }
+      if (method === "BANK" && (!acc || ifsc.length < 11)) {
+        msg.className = "msg";
+        msg.textContent = "Sahi Account Number aur 11-character IFSC Code daalein.";
+        return;
+      }
+
+      const payoutDetails = method === "UPI"
+        ? { method, holder, upi }
+        : { method, holder, acc, ifsc };
+
+      try {
+        await setDoc(doc(db, "users", currentUser.uid), { payoutDetails }, { merge: true });
+        userProfile.payoutDetails = payoutDetails;
+        msg.className = "msg ok-msg";
+        msg.textContent = "Payout details save ho gayi! Ab aapke naye orders mein yeh details attach hongi.";
+      } catch (e) {
+        msg.className = "msg";
+        msg.textContent = e.message;
+      }
+    };
+
+    window.copyText = (txt, label) => {
+      if (!txt) return;
+      navigator.clipboard?.writeText(txt).then(() => {
+        alert((label || "Text") + " copy ho gaya!");
+      }).catch(() => {
+        alert((label || "Value") + ": " + txt);
+      });
     };
 
     // Load & Save Payment Settings
@@ -784,6 +887,8 @@
         ? `Admin • ${userProfile.name}`
         : `Reseller • ${userProfile.name}`;
       document.getElementById("navAdmin").classList.toggle("hidden", !isAdmin);
+      document.getElementById("resellerPayoutCard").classList.toggle("hidden", isAdmin);
+      if (!isAdmin) fillMyPayoutForm();
 
       document.getElementById("authScreen").classList.add("hidden");
       document.getElementById("appScreen").classList.remove("hidden");
@@ -934,17 +1039,19 @@
         a.click();
         document.body.removeChild(a);
         msg.className = "msg ok-msg";
-        msg.textContent = "Photo download start ho gayi!";
+        msg.textContent = "Photo save ho gayi!";
       } catch (e) {
         msg.className = "msg";
         msg.textContent = "Photo save nahi ho saki.";
       }
     };
 
+    // DIRECT PHOTO + DETAILS SHARE (NO LINK)
     window.shareOnWhatsApp = async () => {
       if (!selectedProduct) return;
+      const msg = document.getElementById("ordMsg");
       const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
-      const text = `*${selectedProduct.name}*\nPrice: *₹${sell}*\n${selectedProduct.desc ? selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
+      const text = `✨ *${selectedProduct.name}*\n💰 Price: *₹${sell}*\n${selectedProduct.desc ? "📝 " + selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
 
       try {
         if (selectedProduct.img && navigator.share) {
@@ -962,10 +1069,13 @@
         if (err && err.name === "AbortError") return;
       }
 
-      const photoLine = selectedProduct.img && selectedProduct.img.startsWith("http")
-        ? "\nPhoto: " + selectedProduct.img
-        : "";
-      window.open(`https://wa.me/?text=${encodeURIComponent(text + photoLine)}`, "_blank");
+      // Fallback (No link): Photo save karwayein + clean details WhatsApp par kholein
+      if (selectedProduct.img) {
+        downloadProductPhoto();
+        msg.className = "msg";
+        msg.textContent = "Direct photo share is browser/app mein blocked hai. Photo save ho gayi hai, WhatsApp mein attach kar dein.";
+      }
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     };
 
     window.submitOrder = async () => {
@@ -1008,6 +1118,8 @@
           address,
           paymentMode,
           paymentStatus,
+          marginPaidStatus: "Pending",
+          resellerPayout: (userProfile && userProfile.payoutDetails) ? userProfile.payoutDetails : null,
           resellerId: currentUser.uid,
           resellerName: userProfile.name,
           resellerPhone: userProfile.phone || "",
@@ -1057,12 +1169,40 @@
         const payCls = (payStatus === "Paid / Verified" || payStatus === "COD Collected")
           ? "paid"
           : (payStatus === "Refunded" ? "refunded" : "");
+        const marginStatus = o.marginPaidStatus || "Pending";
+        const marginCls = marginStatus === "Paid" ? "paid" : "";
         const qty = Number(o.qty) || 1;
         const wsRate = o.wholesaleRate ?? Math.round((o.totalWholesale || 0) / qty);
         const custRate = o.sellPrice ?? Math.round((o.totalSell || 0) / qty);
         const orderDate = o.createdAt?.seconds
           ? new Date(o.createdAt.seconds * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
           : "";
+
+        let payoutHtml = "";
+        if (isAdmin) {
+          const p = o.resellerPayout;
+          if (p && p.method === "UPI") {
+            payoutHtml = `
+              <div class="payout-box">
+                <strong>Commission Transfer (UPI): ₹${o.margin}</strong><br/>
+                Name: ${p.holder}<br/>
+                UPI: <b>${p.upi}</b>
+                <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="copyText('${p.upi}', 'UPI ID')">Copy</button>
+              </div>
+            `;
+          } else if (p && p.method === "BANK") {
+            payoutHtml = `
+              <div class="payout-box">
+                <strong>Commission Transfer (Bank): ₹${o.margin}</strong><br/>
+                Name: ${p.holder}<br/>
+                A/C: <b>${p.acc}</b> <button type="button" class="btn btn-outline btn-sm" onclick="copyText('${p.acc}', 'Account Number')">Copy</button><br/>
+                IFSC: <b>${p.ifsc}</b> <button type="button" class="btn btn-outline btn-sm" onclick="copyText('${p.ifsc}', 'IFSC Code')">Copy</button>
+              </div>
+            `;
+          } else {
+            payoutHtml = `<div class="payout-box" style="background:#fef3c7;border-color:#fde68a;color:#92400e;">Reseller ne abhi UPI/Bank details save nahi ki hain.</div>`;
+          }
+        }
 
         return `
         <div class="card order-card">
@@ -1088,20 +1228,26 @@
                 <span>₹${o.margin}</span>
               </div>
             </div>
-            <b>Payment:</b> ${payMode} <span class="pay-badge ${payCls}">${payStatus}</span>
+            <b>Payment:</b> ${payMode} <span class="pay-badge ${payCls}">${payStatus}</span><br/>
+            <b>Commission Payout:</b> <span class="pay-badge ${marginCls}">${marginStatus}</span>
             ${isAdmin ? `<br/><b>Reseller:</b> ${o.resellerName} (${o.resellerPhone || o.resellerEmail})` : ""}
+            ${payoutHtml}
           </div>
           ${isAdmin ? `
-            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
-              <select style="flex:1;" onchange="updateStatus('${o.id}', this.value)">
+            <div style="display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+              <select style="flex:1;min-width:110px;" onchange="updateStatus('${o.id}', this.value)">
                 ${["Pending","Packed","Dispatched","Delivered","Cancelled"].map(st =>
                   `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
                 ).join("")}
               </select>
-              <select style="flex:1;" onchange="updatePaymentStatus('${o.id}', this.value)">
+              <select style="flex:1;min-width:120px;" onchange="updatePaymentStatus('${o.id}', this.value)">
                 ${["Pending","Verification Pending","Paid / Verified","COD Collected","Refunded"].map(ps =>
                   `<option value="${ps}" ${payStatus === ps ? "selected" : ""}>${ps}</option>`
                 ).join("")}
+              </select>
+              <select style="flex:1;min-width:120px;" onchange="updateMarginStatus('${o.id}', this.value)">
+                <option value="Pending" ${marginStatus === "Pending" ? "selected" : ""}>Comm: Pending</option>
+                <option value="Paid" ${marginStatus === "Paid" ? "selected" : ""}>Comm: Paid</option>
               </select>
             </div>
           ` : ""}
@@ -1117,6 +1263,11 @@
 
     window.updatePaymentStatus = async (id, paymentStatus) => {
       await updateDoc(doc(db, "orders", id), { paymentStatus });
+      await loadOrders();
+    };
+
+    window.updateMarginStatus = async (id, marginPaidStatus) => {
+      await updateDoc(doc(db, "orders", id), { marginPaidStatus });
       await loadOrders();
     };
   </script>
