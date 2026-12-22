@@ -1259,6 +1259,7 @@
       return new File([blob], fileName, { type: blob.type || "image/jpeg" });
     }
 
+    // UPDATED: Download photo with Median.co JS Bridge support
     window.downloadProductPhoto = () => {
       const msg = document.getElementById("ordMsg");
       if (!selectedProduct || !selectedProduct.img) {
@@ -1266,10 +1267,32 @@
         msg.textContent = "Is product mein photo nahi hai.";
         return;
       }
+
+      const imgSrc = selectedProduct.img;
+      const isHttpUrl = /^https?:\/\//i.test(imgSrc);
+      const fileName = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+
+      // 1. Inside Median.co APK for http/https image URLs
+      if (window.median && window.median.share && isHttpUrl) {
+        try {
+          if (typeof window.median.share.downloadImage === "function") {
+            window.median.share.downloadImage({ url: imgSrc });
+          } else {
+            window.median.share.downloadFile({ url: imgSrc, filename: fileName, open: false });
+          }
+          msg.className = "msg ok-msg";
+          msg.textContent = "Photo gallery/downloads me save ho rahi hai!";
+          return;
+        } catch (e) {
+          console.warn("Median download failed:", e);
+        }
+      }
+
+      // 2. Standard browser / base64 fallback
       try {
         const a = document.createElement("a");
-        a.href = selectedProduct.img;
-        a.download = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+        a.href = imgSrc;
+        a.download = fileName;
         a.target = "_blank";
         document.body.appendChild(a);
         a.click();
@@ -1282,7 +1305,7 @@
       }
     };
 
-    // DIRECT PHOTO + DETAILS SHARE (NO LINK, CLEAN TEXT)
+    // UPDATED: Chrome (1-tap Photo + Text) + Median.co App (Bridge Fallback)
     window.shareOnWhatsApp = async () => {
       if (!selectedProduct) return;
       const msg = document.getElementById("ordMsg");
@@ -1290,6 +1313,7 @@
       const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
       const text = `✨ *${selectedProduct.name}*\n💰 Price: *₹${sell}*\n${selectedProduct.desc ? "📝 " + selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
 
+      // 1. Chrome / Supporting browsers -> Direct Photo + Text share
       if (selectedProduct.img && navigator.share) {
         try {
           const fileName = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
@@ -1305,12 +1329,31 @@
         }
       }
 
-      // Fallback for APK/WebView that blocks navigator.share({ files })
-      if (selectedProduct.img) {
+      // 2. Copy details for easy paste
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(text).catch(() => {});
+      }
+
+      // 3. Median.co APK Bridge fallback
+      if (window.median && window.median.share) {
+        if (selectedProduct.img) {
+          downloadProductPhoto();
+        }
+        msg.className = "msg ok-msg";
+        msg.textContent = "App me direct photo share supported nahi hai. Photo save ki gayi hai aur details copy ho gayi hain — WhatsApp me paste & attach karein.";
+        alert("Details copy ho gayi hain! Agar image URL hai to photo save ho chuki hai. Ab WhatsApp me photo attach karein.");
+
+        if (typeof window.median.share.sharePage === "function") {
+          window.median.share.sharePage({ url: "", text: text });
+          return;
+        }
+      } else if (selectedProduct.img) {
         downloadProductPhoto();
         msg.className = "msg";
         msg.textContent = "Is browser/APK me direct photo share blocked hai. Photo save ho gayi hai, WhatsApp me attach kar dein.";
       }
+
+      // 4. Final fallback: WhatsApp text link
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     };
 
