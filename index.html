@@ -1305,7 +1305,7 @@
       }
     };
 
-    // UPDATED: Chrome (1-tap Photo + Text) + Median.co App (Bridge Fallback)
+    // FIXED: Bina kisi link ya "Zuri Jewellery" preview ke share karein
     window.shareOnWhatsApp = async () => {
       if (!selectedProduct) return;
       const msg = document.getElementById("ordMsg");
@@ -1313,7 +1313,7 @@
       const sell = Number(document.getElementById("ordSell").value) || selectedProduct.price;
       const text = `✨ *${selectedProduct.name}*\n💰 Price: *₹${sell}*\n${selectedProduct.desc ? "📝 " + selectedProduct.desc + "\n" : ""}\nOrder karne ke liye reply karein!`;
 
-      // 1. Chrome / Supporting browsers -> Direct Photo + Text share
+      // 1. Chrome / Supporting browsers -> Direct Photo + Text share (bina URL ke)
       if (selectedProduct.img && navigator.share) {
         try {
           const fileName = (selectedProduct.name || "jewellery").replace(/[^a-z0-9]/gi, "_") + ".jpg";
@@ -1329,31 +1329,22 @@
         }
       }
 
-      // 2. Copy details for easy paste
+      // 2. Details copy karein
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(text).catch(() => {});
       }
 
-      // 3. Median.co APK Bridge fallback
-      if (window.median && window.median.share) {
-        if (selectedProduct.img) {
-          downloadProductPhoto();
-        }
-        msg.className = "msg ok-msg";
-        msg.textContent = "App me direct photo share supported nahi hai. Photo save ki gayi hai aur details copy ho gayi hain — WhatsApp me paste & attach karein.";
-        alert("Details copy ho gayi hain! Agar image URL hai to photo save ho chuki hai. Ab WhatsApp me photo attach karein.");
-
-        if (typeof window.median.share.sharePage === "function") {
-          window.median.share.sharePage({ url: "", text: text });
-          return;
-        }
-      } else if (selectedProduct.img) {
+      // 3. Fallback: Median.co sharePage() hata diya gaya hai taaki aapka GitHub link kabhi na jaye
+      if (selectedProduct.img) {
         downloadProductPhoto();
-        msg.className = "msg";
-        msg.textContent = "Is browser/APK me direct photo share blocked hai. Photo save ho gayi hai, WhatsApp me attach kar dein.";
+        msg.className = "msg ok-msg";
+        msg.textContent = "Photo save ho gayi hai aur details copy ho gayi hain. Ab WhatsApp me photo attach karke details bhejein.";
+      } else {
+        msg.className = "msg ok-msg";
+        msg.textContent = "Details copy ho gayi hain. Ab WhatsApp me bhejein.";
       }
 
-      // 4. Final fallback: WhatsApp text link
+      // 4. Final fallback: Sirf bina link wala WhatsApp text kholein
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     };
 
